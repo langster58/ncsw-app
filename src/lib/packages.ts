@@ -624,9 +624,9 @@ type InstallTypeRow = { id: string; slug: string; title: string | null; bass_ins
 export type BoxOption = { id: number; kind: 'material' | 'finish' | string; label: string; add_price: number | string; add_price_large?: number | string | null; sort: number | null }
 type EnclosurePriceRow = { install_type: string | null; size: string | null; driver_count: number | null; price: number | string | null; volume_cuft: number | string | null }
 
-/** A sealed sub stage needing this much box or more gets the big built box (two 18s
- * and the like): $20 more base and the box_options add_price_large add-ons
- * (Brett, 2026-11-27; design/PRICES.md). */
+/** A sealed or ported sub stage needing this much box or more gets the big built box (two 18s,
+ * a ported 18 and the like): $20 more base and the box_options add_price_large add-ons
+ * (Brett, 2026-11-27 sealed, 2026-11-28 ported; design/PRICES.md). */
 export const LARGE_BOX_FT3 = 4
 const LARGE_BOX_BASE_EXTRA = 20
 
@@ -650,7 +650,7 @@ type VariantCatalog = {
 // a given vehicle takes). The prefab sealed box is priced at what the box costs
 // to buy; fitting it is part of the base install.
 const INSTALLATIONS = [
-  'prefab-sealed', 'prefab-ported', 'fabricated-sealed', 'integrated', 'stealth', 'baffle-sealed',
+  'prefab-sealed', 'prefab-ported', 'fabricated-ported', 'fabricated-sealed', 'integrated', 'stealth', 'baffle-sealed',
   'sealed-pass-through', 'sealed-rear-deck', 'trunk-ib', 'fabricated-ib', 'true-ib-manifold',
   'quarter-panel-ib', 'underseat', 'blow-through', 'truck-wall-ib-cab', 'truck-wall-ib-bed', 'truck-floor-ib',
 ]
@@ -799,8 +799,9 @@ function underseatFits(v: SeatFacts, size: number, count: number, depthIn: numbe
  * cars take no infinite baffle. With no car chosen, every installation of that
  * kind is listed. */
 function installSlugsFor(vehicle: SeatFacts | null, bass: string | null): string[] {
-  // Ported: a ready-made ported box, in any car or SUV with room for it (not trucks yet)
-  if (bass === 'ported') return vehicle?.vehicle_category === 'truck' ? [] : ['prefab-ported']
+  // Ported: a ready-made ported box where one exists for the sub stage, and the ported box Brett
+  // builds (Brett 2026-11-28), in any car or SUV with room for it (not trucks yet)
+  if (bass === 'ported') return vehicle?.vehicle_category === 'truck' ? [] : ['prefab-ported', 'fabricated-ported']
   if (vehicle?.vehicle_category === 'truck') {
     const out: string[] = []
     if (bass === 'infinite-baffle') {
@@ -843,7 +844,8 @@ function installOptions(cat: VariantCatalog, v: VariantRow, vehicle: SeatFacts |
   const count = sub.quantity || 1
   // smallest proper sealed box for the whole sub stage (null for infinite baffle)
   const needFt3 = v.sealed_box_min_ft3 == null ? null : Number(v.sealed_box_min_ft3)
-  const largeBox = (v.bass_installation ?? 'sealed') === 'sealed' && needFt3 != null && needFt3 >= LARGE_BOX_FT3
+  const boxed = (v.bass_installation ?? 'sealed') === 'sealed' || v.bass_installation === 'ported'
+  const largeBox = boxed && needFt3 != null && needFt3 >= LARGE_BOX_FT3
   const out: InstallOption[] = []
   for (const slug of installSlugsFor(vehicle, v.bass_installation)) {
     const it = cat.installTypes.find((i) => i.slug === slug)
