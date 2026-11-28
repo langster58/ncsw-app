@@ -3,9 +3,9 @@ import {
   View,
   Text,
   Pressable,
-  useWindowDimensions,
   Platform,
 } from 'react-native';
+import { useViewport } from '@/ui/viewport';
 import { Container, Section, SectionIntro, colors, fluidLineHeight, type, useFluidPx } from '@/ui';
 
 /* ============================================================
@@ -111,7 +111,7 @@ function CardImage({ src, alt }: { src: string; alt: string }) {
 }
 
 export function Collections() {
-  const { width } = useWindowDimensions();
+  const { width } = useViewport();
   const isMobile = width < 760; // home.css collapses .coll-grid to 1fr at narrow widths
   const gutter = 32; // --ncsw-grid-gutter clamp(20px, 1.7vw, 32px)
   const tagSize = useFluidPx(type.meta)

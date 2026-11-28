@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react'
-import { Platform, Pressable, Text, View, useWindowDimensions } from 'react-native'
+import { Platform, Pressable, Text, View } from 'react-native'
+import { useViewport } from '@/ui/viewport'
 import { Button, Dropdown, IconClose, colors, fonts, type, useFluidPx } from '@/ui'
 import { fetchMakes, fetchModels, fetchYears } from '@/lib/packages'
 import { CarPicker, type Car } from './CarPicker'
@@ -58,7 +59,7 @@ function forget() {
 }
 
 export function VehicleFinder({ nativeID }: { nativeID?: string }) {
-  const { width } = useWindowDimensions()
+  const { width } = useViewport()
   const narrow = width <= 760
   const [years, setYears] = useState<string[]>([])
   const [makes, setMakes] = useState<string[]>([])

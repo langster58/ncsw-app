@@ -20,8 +20,8 @@ import {
   ScrollView,
   Text,
   View,
-  useWindowDimensions,
 } from 'react-native';
+import { useViewport } from '@/ui/viewport';
 import { Container, Section, SectionIntro, colors, containerMax, fluidLineHeight, type, useFluidPx } from '@/ui';
 
 // ── Resolved design tokens (RN cannot read CSS vars) ────────────────────────
@@ -522,7 +522,7 @@ function PieceCard({ piece, cardWidth }: { piece: Piece; cardWidth: number | und
 
 // ── Section ─────────────────────────────────────────────────────────────────
 export function Editorial() {
-  const { width } = useWindowDimensions();
+  const { width } = useViewport();
 
   const isNarrow = width <= 900;
   const horizontalPadding = isNarrow ? 22 : 40;

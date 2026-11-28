@@ -1,5 +1,6 @@
 import React from 'react'
-import { Platform, Text, View, useWindowDimensions } from 'react-native'
+import { Platform, Text, View } from 'react-native'
+import { useViewport } from '@/ui/viewport'
 import {
   colors,
   Card,
@@ -314,7 +315,7 @@ function MethodDoor({
 // MethodologyHub — .mc : featured tall Subwoofers door + chart exhibit, then
 // the .mc-doors grid of per-stage doors.
 function MethodologyHub() {
-  const { width } = useWindowDimensions()
+  const { width } = useViewport()
   const isWeb = Platform.OS === 'web'
   const gridGutter = useFluidPx(fluid(32, 20)) // --ncsw-grid-gutter, no ceiling
   const topMargin = useFluidPx(fluid(52, 36))

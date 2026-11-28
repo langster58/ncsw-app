@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react'
-import { Platform, Pressable, Text, View, useWindowDimensions } from 'react-native'
+import { Platform, Pressable, Text, View } from 'react-native'
+import { useViewport } from './viewport'
 // @ts-ignore — react-dom has no bundled types here; resolves at runtime via react-native-web (web only).
 import { createPortal } from 'react-dom'
 import { IconCheck, IconChevron, IconChevronUp, IconClose } from './Icon'
@@ -82,7 +83,7 @@ export function Dropdown({
   const isWeb = Platform.OS === 'web'
   // Floating-label fields on a phone sit four to a row, so they give the text
   // more room: less side padding, a smaller arrow, a tighter gap.
-  const { width: screenW } = useWindowDimensions()
+  const { width: screenW } = useViewport()
   const tight = floatingLabel && screenW <= 760
 
   // Touch screen or not is known only in the browser, after the first paint (the

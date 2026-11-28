@@ -1,5 +1,6 @@
 import React from 'react'
-import { Platform, Text, View, useWindowDimensions } from 'react-native'
+import { Platform, Text, View } from 'react-native'
+import { useViewport } from '@/ui/viewport'
 import {
   Container,
   Eyebrow,
@@ -143,7 +144,7 @@ export function SysRow({
   priceAccent?: boolean
   last?: boolean
 }) {
-  const { width } = useWindowDimensions()
+  const { width } = useViewport()
   const narrow = width <= 900
   const gap = useVal(28, 22)
   const py = useVal(24, 20)

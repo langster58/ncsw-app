@@ -1,5 +1,6 @@
 import React from 'react'
-import { Linking, Platform, View, useWindowDimensions } from 'react-native'
+import { Linking, Platform, View } from 'react-native'
+import { useViewport } from '@/ui/viewport'
 import { Button, Container, FullWidthCopyContext, Heading, Lead, Section, colors } from '@/ui'
 import { VehicleFinder } from '@/components/VehicleFinder'
 import { SITE, callLabel, telHref } from '@/lib/site'
@@ -88,7 +89,7 @@ function MontageCell({ src }: { src: string }) {
 }
 
 export function Hero() {
-  const { width } = useWindowDimensions()
+  const { width } = useViewport()
   const isWeb = Platform.OS === 'web'
   const narrow = width <= 760
   const cols = isWeb && !narrow ? 4 : 2

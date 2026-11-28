@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react'
-import { ActivityIndicator, Platform, ScrollView, Text, View, useWindowDimensions } from 'react-native'
+import { ActivityIndicator, Platform, ScrollView, Text, View } from 'react-native'
+import { useViewport } from '@/ui/viewport'
 import Head from 'expo-router/head'
 import { router, useLocalSearchParams } from 'expo-router'
 import {
@@ -277,7 +278,7 @@ export default function PackageDetailScreen() {
 
   // All fluid values hoisted here — hooks must never sit inside the
   // conditional branches below (loading/ready changes the hook count).
-  const { width } = useWindowDimensions()
+  const { width } = useViewport()
   const narrow = width <= 900
   const gap = useVal(28, 22)
   const heroTop = useVal(80, 52)

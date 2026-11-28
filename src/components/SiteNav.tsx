@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react'
-import { Linking, Platform, Pressable, Text, View, useWindowDimensions } from 'react-native'
+import { Linking, Platform, Pressable, Text, View } from 'react-native'
+import { useViewport } from '@/ui/viewport'
 // @ts-ignore — react-dom has no bundled types here; resolves at runtime via react-native-web (web only).
 import { createPortal } from 'react-dom'
 import { Container, IconClose, colors, fluid, type, useFluidPx } from '@/ui'
@@ -254,7 +255,7 @@ export function SiteNav({
   phone?: string
   brandHref?: string
 }) {
-  const { width } = useWindowDimensions()
+  const { width } = useViewport()
   const narrow = Platform.OS === 'web' && width <= 900
   const phone = SITE.phoneDisplay
   const showPhoneAsText = Platform.OS === 'web' && !narrow && !!phone

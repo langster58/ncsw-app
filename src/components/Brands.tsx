@@ -1,5 +1,6 @@
 import React from 'react';
-import { View, useWindowDimensions, Platform } from 'react-native';
+import { View, Platform } from 'react-native';
+import { useViewport } from '@/ui/viewport';
 import { Container, Section, SectionIntro, Image } from '@/ui';
 
 /* ============================================================
@@ -56,7 +57,7 @@ const BRANDS: Brand[] = [
 ];
 
 export function Brands() {
-  const { width } = useWindowDimensions();
+  const { width } = useViewport();
   // Column count divides the roster evenly so every row stays full and the
   // flush-edge alignment lands cleanly.
   const cols = width >= 1100 ? 10 : width >= 680 ? 6 : 3;

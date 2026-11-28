@@ -4,7 +4,8 @@
 // Copy is the approved text in docs/homepage-story.md; edit it there first.
 
 import React from 'react'
-import { Platform, Text, View, useWindowDimensions } from 'react-native'
+import { Platform, Text, View } from 'react-native'
+import { useViewport } from '@/ui/viewport'
 import {
   Card,
   Container,
@@ -30,7 +31,7 @@ import { BUILDS } from '@/lib/builds'
 const IS_WEB = Platform.OS === 'web'
 
 function useNarrow() {
-  const { width } = useWindowDimensions()
+  const { width } = useViewport()
   return width <= 760
 }
 

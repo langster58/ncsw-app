@@ -22,7 +22,8 @@
 // Both return a CSS string on web (react-native-web passes it straight to
 // the DOM) and an opaque spec on native, resolved via useFluidPx().
 
-import { Platform, useWindowDimensions } from 'react-native'
+import { Platform } from 'react-native'
+import { useViewport } from './viewport'
 
 const REF_VW = 1920
 
@@ -53,7 +54,7 @@ export function fluidType(anchorPx: number, floorPx: number) {
 // Hook: resolve a fluid spec to a real px number on native using the current
 // viewport width. Floor only — no ceiling.
 export function useFluidPx(spec: number | string): number | string {
-  const { width } = useWindowDimensions()
+  const { width } = useViewport()
   if (Platform.OS === 'web') return spec
   if (!isFluidSpec(spec as unknown)) return spec
   const { floorPx, coefficient } = spec as unknown as FluidSpec
@@ -73,7 +74,7 @@ export function fluidNumber(anchorPx: number, floorPx: number, viewportWidth: nu
 // web and native, for use anywhere a plain JS number is required at render
 // time (icon size props, etc.) rather than a CSS value.
 export function useFluidValue(anchorPx: number, floorPx: number): number {
-  const { width } = useWindowDimensions()
+  const { width } = useViewport()
   return fluidNumber(anchorPx, floorPx, width)
 }
 

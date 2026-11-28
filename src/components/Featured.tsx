@@ -1,5 +1,6 @@
 import React from 'react';
-import { View, Text, useWindowDimensions, Platform } from 'react-native';
+import { View, Text, Platform } from 'react-native';
+import { useViewport } from '@/ui/viewport';
 import {
   Container,
   Section,
@@ -35,7 +36,7 @@ const SPECS: [string, string][] = [
 ];
 
 export function Featured() {
-  const { width } = useWindowDimensions();
+  const { width } = useViewport();
   const isStacked = width < 900; // .featured-grid collapses to 1fr under ~900
 
   const vehSize = useFluidPx(type.meta);

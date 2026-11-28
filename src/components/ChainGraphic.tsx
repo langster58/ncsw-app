@@ -1,5 +1,6 @@
 import React from 'react'
-import { Platform, Text, View, useWindowDimensions } from 'react-native'
+import { Platform, Text, View } from 'react-native'
+import { useViewport } from '@/ui/viewport'
 import { colors } from '@/ui'
 
 // ChainGraphic — the "what every package contains" interactive signal-chain band.
@@ -278,7 +279,7 @@ function ChainNode({
 }
 
 export function ChainGraphic() {
-  const { width } = useWindowDimensions()
+  const { width } = useViewport()
   const isWeb = Platform.OS === 'web'
   // home.css breakpoint: .flow wraps at <=720px (3 per row); ::before line hidden.
   const narrow = !isWeb || width <= 720

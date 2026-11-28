@@ -1,5 +1,6 @@
 import { useContext, type ReactNode } from 'react'
-import { Text, useWindowDimensions } from 'react-native'
+import { Text } from 'react-native'
+import { useViewport } from './viewport'
 import { FullWidthCopyContext } from './CopyContext'
 import {
   colors,
@@ -42,7 +43,7 @@ export function Heading({
   const lh = fluidLineHeight(fontSize, lineHeight.tight)
   // The shared 60% measure is for wide screens; on a phone it would squeeze
   // copy into a narrow column, so narrow screens use the full width.
-  const { width } = useWindowDimensions()
+  const { width } = useViewport()
   const fullWidth = useContext(FullWidthCopyContext) || width <= 760
   const rank = as ?? DEFAULT_RANK[level]
   return (

@@ -1,5 +1,6 @@
 import React from 'react'
-import { Platform, Pressable, ScrollView, Text, View, useWindowDimensions } from 'react-native'
+import { Platform, Pressable, ScrollView, Text, View } from 'react-native'
+import { useViewport } from '@/ui/viewport'
 import Head from 'expo-router/head'
 import {
   Button,
@@ -100,7 +101,7 @@ function RelatedCard({ item }: { item: (typeof RELATED)[number] }) {
 }
 
 export default function PdpScreen() {
-  const { width } = useWindowDimensions()
+  const { width } = useViewport()
   const narrow = width <= 900
   const gap = useVal(28, 22)
   const heroTop = useVal(80, 52) // breadcrumb → hero heading breathing room

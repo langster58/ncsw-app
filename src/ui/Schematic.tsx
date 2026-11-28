@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
-import { Text, View, useWindowDimensions } from 'react-native'
+import { Text, View } from 'react-native'
+import { useViewport } from './viewport'
 import { colors, fluid, fonts, narrowBreakpoint, radius, tracking, type, useFluidPx } from './tokens'
 
 // Schematic — a system diagram paired with a numbered legend. The diagram is
@@ -10,7 +11,7 @@ import { colors, fluid, fonts, narrowBreakpoint, radius, tracking, type, useFlui
 export type SchematicNode = { n: number; name: string; loc?: string }
 
 export function Schematic({ diagram, legend }: { diagram: ReactNode; legend: SchematicNode[] }) {
-  const { width } = useWindowDimensions()
+  const { width } = useViewport()
   const narrow = width <= narrowBreakpoint
   const gap = useFluidPx(fluid(28, 24))
   const framePad = useFluidPx(fluid(16, 14))
