@@ -100,6 +100,7 @@ const FETCH_FIELDS = [
   'fs_hz',
   'qts',
   'qes',
+  'qms',
   'vas_l',
   'sd_cm2',
   'xmax_mm',
@@ -119,6 +120,7 @@ type CatalogRow = Pick<
   | 'fs_hz'
   | 'qts'
   | 'qes'
+  | 'qms'
   | 'vas_l'
   | 'sd_cm2'
   | 'xmax_mm'
@@ -139,6 +141,7 @@ function toDriverTS(r: CatalogRow): DriverTS | null {
     xmaxMm: xmax,
     reOhm: r.re_ohm,
     rmsWatts: r.rms_watts,
+    ...(r.qms && r.qes ? { qms: r.qms } : {}),
   }
 }
 
@@ -212,8 +215,8 @@ const PORT_SIZES = [2, 3, 4, 6, 8]
 const PORT_COUNTS = [1, 2, 3, 4, 5, 6]
 
 function tsOf(i: ModelInputs): DriverTS {
-  const { fsHz, qts, qes, vasL, sdCm2, xmaxMm, reOhm, rmsWatts } = i
-  return { fsHz, qts, qes, vasL, sdCm2, xmaxMm, reOhm, rmsWatts }
+  const { fsHz, qts, qes, vasL, sdCm2, xmaxMm, reOhm, rmsWatts, qms } = i
+  return { fsHz, qts, qes, vasL, sdCm2, xmaxMm, reOhm, rmsWatts, ...(qms ? { qms } : {}) }
 }
 
 function tsEquals(a: DriverTS, b: DriverTS): boolean {
@@ -1288,7 +1291,9 @@ function ExactValuesModal({
 }) {
   const [draft, setDraft] = useState<ModelInputs>(initial)
   const [name, setName] = useState(initialName)
-  const set = (k: keyof ModelInputs) => (v: number) => setDraft((prev) => ({ ...prev, [k]: v }))
+  // Editing Qts or Qes drops the catalog Qms, so the typed Q is what gets modeled.
+  const set = (k: keyof ModelInputs) => (v: number) =>
+    setDraft((prev) => ({ ...prev, [k]: v, ...(k === 'qts' || k === 'qes' ? { qms: undefined } : {}) }))
 
   const sectionSize = useFluidPx(type.meta)
   const derivedSize = useFluidPx(type.meta)

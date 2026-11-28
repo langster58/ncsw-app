@@ -15,9 +15,27 @@
 const RHO = 1.184 // air density, kg/m³
 const C = 343 // speed of sound, m/s
 const P_REF = 2e-5 // 0 dB SPL reference pressure, Pa
-const QL = 7 // box leakage Q for ported alignments (WinISD default)
+// Box losses, WinISD 0.7 defaults, applied to sealed and ported boxes and set at
+// the boxed resonance (sealed: fc, ported: fb), as WinISD's help documents.
+// Checked against WinISD 0.7.0.950 on 2026-11-28 (Skar VXF 15, 3.2 ft³ @ 32 Hz,
+// 18 cm port, 522 W): response, peak excursion and port velocity within ~2%.
+// Same circuit as design/eight-inch-doors/box_model.py in the NCSW folder.
+const QL = 10 // leakage
+const QA = 100 // absorption (stuffing)
+const QP = 100 // port friction
 
 export const LITERS_PER_FT3 = 28.3168
+
+// Minimal complex arithmetic for the circuit solve: [real, imaginary].
+type Cx = [number, number]
+const cadd = (a: Cx, b: Cx): Cx => [a[0] + b[0], a[1] + b[1]]
+const cmul = (a: Cx, b: Cx): Cx => [a[0] * b[0] - a[1] * b[1], a[0] * b[1] + a[1] * b[0]]
+const cdiv = (a: Cx, b: Cx): Cx => {
+  const den = b[0] * b[0] + b[1] * b[1]
+  return [(a[0] * b[0] + a[1] * b[1]) / den, (a[1] * b[0] - a[0] * b[1]) / den]
+}
+const cinv = (a: Cx): Cx => cdiv([1, 0], a)
+const cabs = (a: Cx): number => Math.hypot(a[0], a[1])
 
 export type DriverTS = {
   fsHz: number
@@ -28,6 +46,10 @@ export type DriverTS = {
   xmaxMm: number
   reOhm: number
   rmsWatts: number
+  // Mechanical Q. When present, damping is built from Qes and Qms separately,
+  // as WinISD does (Rae and Ram); without it, from Qts. Catalog Qts is often
+  // rounded, so Qes + Qms is the more faithful pair.
+  qms?: number
 }
 
 export type Alignment =
@@ -54,7 +76,7 @@ export function deriveDriver(ts: DriverTS): DerivedDriver {
   const vas = ts.vasL * 1e-3
   const cas = vas / (RHO * C * C)
   const mas = 1 / (ws * ws * cas)
-  const ras = (ws * mas) / ts.qts
+  const ras = ts.qms ? ws * mas * (1 / ts.qes + 1 / ts.qms) : (ws * mas) / ts.qts
   const mms = mas * sd * sd
   const bl = Math.sqrt((ws * mms * ts.reOhm) / ts.qes)
   return { ts, sd, cas, mas, ras, bl, xmax: ts.xmaxMm * 1e-3 }
@@ -73,51 +95,43 @@ export function solveAt(d: DerivedDriver, align: Alignment, fHz: number, egVolts
   const p = (egVolts * d.bl) / (d.ts.reOhm * d.sd) // acoustic source pressure
 
   // Driver branch impedance Zas = Ras + jωMas + 1/(jωCas)
-  const zr = d.ras
-  const zi = w * d.mas - 1 / (w * d.cas)
+  const zas: Cx = [d.ras, w * d.mas - 1 / (w * d.cas)]
 
-  // Box load Zb (0 for IB) and port branch admittance imag part.
-  let br = 0
-  let bi = 0
-  let ymapIm = 0
+  // Box load (WinISD's circuit): leakage Ral in parallel with the box
+  // compliance branch (Rab + 1/jωCab) and, for ported, the port branch
+  // (Rap + jωMap). IB in open air has no box: Zb = 0.
+  let zbox: Cx = [0, 0]
+  let zc: Cx | null = null
+  let zp: Cx | null = null
   if (align.kind !== 'ib') {
     const cab = (align.vbL * 1e-3) / (RHO * C * C)
-    if (align.kind === 'sealed') {
-      bi = -1 / (w * cab)
-    } else {
-      const wb = 2 * Math.PI * align.fbHz
-      const map = 1 / (wb * wb * cab)
-      const ral = QL / (wb * cab)
-      ymapIm = -1 / (w * map)
-      const yr = 1 / ral
-      const yi = w * cab + ymapIm
-      const den = yr * yr + yi * yi
-      br = yr / den
-      bi = -yi / den
+    const w0 =
+      align.kind === 'sealed'
+        ? 2 * Math.PI * d.ts.fsHz * Math.sqrt(1 + d.ts.vasL / align.vbL)
+        : 2 * Math.PI * align.fbHz
+    const ral = QL / (w0 * cab)
+    zc = [1 / (w0 * cab * QA), -1 / (w * cab)]
+    let yb = cadd([1 / ral, 0], cinv(zc))
+    if (align.kind === 'ported') {
+      const map = 1 / (w0 * w0 * cab)
+      zp = [1 / (w0 * cab * QP), w * map]
+      yb = cadd(yb, cinv(zp))
     }
+    zbox = cinv(yb)
   }
 
-  // Cone volume velocity Ud = p / (Zas + Zb)
-  const tr = zr + br
-  const ti = zi + bi
-  const td = tr * tr + ti * ti
-  const ur = (p * tr) / td
-  const ui = (-p * ti) / td
+  // Cone volume velocity Ud = p / (Zas + Zb); box pressure pb = Ud·Zb.
+  const ud = cdiv([p, 0], cadd(zas, zbox))
+  const ur = ud[0]
+  const ui = ud[1]
+  const pb = cmul(ud, zbox)
 
-  // Radiated volume velocity: cone minus the port branch (which cancels the
-  // cone below tuning and carries the output at tuning).
-  let utr = ur
-  let uti = ui
-  let portFlow = 0
-  if (align.kind === 'ported') {
-    const pbr = ur * br - ui * bi
-    const pbi = ur * bi + ui * br
-    const upr = -pbi * ymapIm
-    const upi = pbr * ymapIm
-    utr = ur - upr
-    uti = ui - upi
-    portFlow = Math.hypot(upr, upi)
-  }
+  // Radiated volume velocity U0 = flow through the box compliance branch
+  // (cone flow less what the port and the leak cancel). IB: the cone itself.
+  const u0 = zc ? cdiv(pb, zc) : ud
+  const utr = u0[0]
+  const uti = u0[1]
+  const portFlow = zp ? cabs(cdiv(pb, zp)) : 0
 
   const u = Math.hypot(utr, uti)
   const pressure = (RHO * w * u) / (2 * Math.PI * 1)
