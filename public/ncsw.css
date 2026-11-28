@@ -25,7 +25,7 @@
 }
 
 /* ===== Page transitions — exact from source tokens.css (cross-document view transitions) ===== */
-@view-transition { navigation: auto; }
+@view-transition { navigation: auto; } /* also inline in src/app/+html.tsx, which is what Chrome relies on at reveal */
 @keyframes pt-in  { from { opacity: 0; transform: translateY(150px) scale(1, 1.004); } to { opacity: 1; transform: translateY(0) scale(1); } }
 @keyframes pt-out { from { opacity: 1; transform: translateY(0) scale(1); } to { opacity: 0; transform: translateY(150px) scale(1, 1.004); } }
 ::view-transition-old(root)            { animation: pt-out .7s cubic-bezier(.83, 0, .17, 1) .3s both; }

@@ -60,6 +60,12 @@ export default function Root({ children }: { children: React.ReactNode }) {
     <html lang="en">
       <head>
         <meta charSet="utf-8" />
+        {/* Page-to-page slide transition opt-in, written inline at the top of <head>.
+            With the rule only in /ncsw.css, Chrome often did not see the new page as
+            opted in when it revealed, and aborted the transition with "ViewTransition
+            opt-in disabled". Inline, every page is opted in from its first frame.
+            (The animation itself stays in ncsw.css.) */}
+        <style dangerouslySetInnerHTML={{ __html: '@view-transition { navigation: auto; }' }} />
         <meta httpEquiv="X-UA-Compatible" content="IE=edge" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
         <style dangerouslySetInnerHTML={{ __html: fontFaces }} />
