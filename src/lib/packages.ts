@@ -622,7 +622,7 @@ type InstallTypeRow = { id: string; slug: string; title: string | null; bass_ins
 
 /** A material or finish choice for a box Brett builds (box_options). */
 export type BoxOption = { id: number; kind: 'material' | 'finish' | string; label: string; add_price: number | string; add_price_large?: number | string | null; sort: number | null }
-type EnclosurePriceRow = { install_type: string | null; size: string | null; driver_count: number | null; price: number | string | null; volume_cuft: number | string | null }
+type EnclosurePriceRow = { install_type: string | null; size: string | null; driver_count: number | null; price: number | string | null; volume_cuft: number | string | null; fits_subwoofers?: string | null }
 
 /** A sealed or ported sub stage needing this much box or more gets the big built box (two 18s,
  * a ported 18 and the like): $20 more base and the box_options add_price_large add-ons
@@ -679,7 +679,7 @@ function loadVariantCatalog(): Promise<VariantCatalog> {
       const enclosures = installTypes.length
         ? await getItems<EnclosurePriceRow>('sub_enclosures', {
             filter: { install_type: { _in: installTypes.map((i) => i.id) } },
-            fields: ['install_type', 'size', 'driver_count', 'price', 'volume_cuft'],
+            fields: ['install_type', 'size', 'driver_count', 'price', 'volume_cuft', 'fits_subwoofers'],
             limit: 500,
           }).catch(() => [])
         : []
@@ -799,10 +799,10 @@ function underseatFits(v: SeatFacts, size: number, count: number, depthIn: numbe
  * cars take no infinite baffle. With no car chosen, every installation of that
  * kind is listed. */
 function installSlugsFor(vehicle: SeatFacts | null, bass: string | null): string[] {
-  // Ported: only the ported box Brett builds, designed per sub (Brett 2026-11-28: "we cannot use prefab
-  // for ported"; ready-made ported boxes don't publish their ports and aren't designed for our subs),
-  // in any car or SUV with room for it (not trucks yet)
-  if (bass === 'ported') return vehicle?.vehicle_category === 'truck' ? [] : ['fabricated-ported']
+  // Ported: the ported box Brett builds, or "prefab ported": a ready-made sealed box of known volume that
+  // NCSW ports to its own design, offered only to the subs that design is for (sub_enclosures.fits_subwoofers).
+  // Store-bought ported boxes are never offered (Brett 2026-11-28). Any car or SUV with room (not trucks yet).
+  if (bass === 'ported') return vehicle?.vehicle_category === 'truck' ? [] : ['prefab-ported', 'fabricated-ported']
   if (vehicle?.vehicle_category === 'truck') {
     const out: string[] = []
     if (bass === 'infinite-baffle') {
@@ -878,6 +878,9 @@ function installOptions(cat: VariantCatalog, v: VariantRow, vehicle: SeatFacts |
     const prices = cat.enclosures
       .filter((e) => e.install_type === it.id && Number(e.size) === Number(size) && Number(e.driver_count) === count && e.price != null)
       .filter((e) => needFt3 == null || e.volume_cuft == null || Number(e.volume_cuft) >= needFt3)
+      // a ported box is designed for particular subs; offer it only to those
+      .filter((e) => it.bass_installation !== 'ported' ||
+        (e.fits_subwoofers ?? '').split(',').map((x) => x.trim()).includes(sub.part_slug))
       .map((e) => Number(e.price))
     if (prices.length) out.push({ slug, title, price: Math.min(...prices), takesBoxOptions })
   }
