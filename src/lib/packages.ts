@@ -799,9 +799,10 @@ function underseatFits(v: SeatFacts, size: number, count: number, depthIn: numbe
  * cars take no infinite baffle. With no car chosen, every installation of that
  * kind is listed. */
 function installSlugsFor(vehicle: SeatFacts | null, bass: string | null): string[] {
-  // Ported: a ready-made ported box where one exists for the sub stage, and the ported box Brett
-  // builds (Brett 2026-11-28), in any car or SUV with room for it (not trucks yet)
-  if (bass === 'ported') return vehicle?.vehicle_category === 'truck' ? [] : ['prefab-ported', 'fabricated-ported']
+  // Ported: only the ported box Brett builds, designed per sub (Brett 2026-11-28: "we cannot use prefab
+  // for ported"; ready-made ported boxes don't publish their ports and aren't designed for our subs),
+  // in any car or SUV with room for it (not trucks yet)
+  if (bass === 'ported') return vehicle?.vehicle_category === 'truck' ? [] : ['fabricated-ported']
   if (vehicle?.vehicle_category === 'truck') {
     const out: string[] = []
     if (bass === 'infinite-baffle') {
