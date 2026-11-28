@@ -861,7 +861,7 @@ function WebModeler() {
         modeSummary,
         rows: [...headlineRows, ...portRows].map((r) => ({ label: r.label, value: r.value })),
         charts,
-        footnote: `Lumped-element Thiele/Small model computed live from ${custom ? 'user-entered' : 'catalog'} parameters. Box leakage QL = 7; port compression and voice-coil inductance losses not modeled. Port length assumes round flared-free ends (0.732 D end correction).`,
+        footnote: `Lumped-element Thiele/Small model computed live from ${custom ? 'user-entered' : 'catalog'} parameters. Box losses at WinISD’s defaults (leakage 10, absorption 100, port 100); port compression and voice-coil inductance not modeled. Port length assumes round flared-free ends (0.732 D end correction).`,
       })
     } catch (e) {
       setPdfError(e instanceof Error ? e.message : String(e))
@@ -1245,8 +1245,8 @@ function WebModeler() {
           } as any
         }
       >
-        Lumped-element Thiele/Small model computed live from catalog parameters. Box leakage QL = 7; port
-        compression and voice-coil inductance losses not modeled. Port length uses the free-end correction
+        Lumped-element Thiele/Small model computed live from catalog parameters. Box losses at WinISD’s defaults
+        (leakage 10, absorption 100, port 100); port compression and voice-coil inductance not modeled. Port length uses the free-end correction
         (0.732 D, WinISD’s convention) for round and slot ports — a slot sharing box walls builds slightly
         shorter in practice.
       </Text>
