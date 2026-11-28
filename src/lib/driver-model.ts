@@ -53,7 +53,9 @@ export type DriverTS = {
 }
 
 export type Alignment =
-  | { kind: 'ib' }
+  // IB: the sub mounted in a baffle. trunkL = the trunk air behind each sub
+  // (litres), which acts as a large sealed box; omit for open air (textbook IB).
+  | { kind: 'ib'; trunkL?: number }
   | { kind: 'sealed'; vbL: number }
   | { kind: 'ported'; vbL: number; fbHz: number }
 
@@ -99,16 +101,18 @@ export function solveAt(d: DerivedDriver, align: Alignment, fHz: number, egVolts
 
   // Box load (WinISD's circuit): leakage Ral in parallel with the box
   // compliance branch (Rab + 1/jωCab) and, for ported, the port branch
-  // (Rap + jωMap). IB in open air has no box: Zb = 0.
+  // (Rap + jωMap). IB in a trunk = closed box of the trunk's air (as the NCSW
+  // design tool models it); IB in open air has no box: Zb = 0.
   let zbox: Cx = [0, 0]
   let zc: Cx | null = null
   let zp: Cx | null = null
-  if (align.kind !== 'ib') {
-    const cab = (align.vbL * 1e-3) / (RHO * C * C)
+  const boxL = align.kind === 'ib' ? align.trunkL : align.vbL
+  if (boxL && boxL > 0) {
+    const cab = (boxL * 1e-3) / (RHO * C * C)
     const w0 =
-      align.kind === 'sealed'
-        ? 2 * Math.PI * d.ts.fsHz * Math.sqrt(1 + d.ts.vasL / align.vbL)
-        : 2 * Math.PI * align.fbHz
+      align.kind === 'ported'
+        ? 2 * Math.PI * align.fbHz
+        : 2 * Math.PI * d.ts.fsHz * Math.sqrt(1 + d.ts.vasL / boxL)
     const ral = QL / (w0 * cab)
     zc = [1 / (w0 * cab * QA), -1 / (w * cab)]
     let yb = cadd([1 / ral, 0], cinv(zc))

@@ -182,6 +182,9 @@ const MODE_LABEL: Record<Mode, string> = { ported: 'Ported', sealed: 'Sealed', i
 
 const DRIVER_COUNTS = [1, 2, 3, 4, 5, 6, 7, 8]
 
+// Default trunk air behind an IB install (NCSW design notes use 15 ft³).
+const IB_TRUNK_FT3 = 15
+
 // Everything the controls can set: driver T/S, both boxes, port design, and
 // drive power. Sliders, the port designer, and the specs modal all write
 // into the same object, so typed and dragged values never fight.
@@ -195,6 +198,7 @@ type ModelInputs = DriverTS & {
   driveW: number
   portShape: 'round' | 'slot'
   slotHeightIn: number
+  trunkFt3: number // IB: trunk air shared by all the subs (a fixed space, so it does not scale with count)
 }
 
 // Fixed port-flow ceilings — never a user control. Flared aero tubes stay
@@ -253,6 +257,7 @@ function defaultInputsFor(row: CatalogRow): ModelInputs {
     driveW: ts.rmsWatts,
     portShape: 'round',
     slotHeightIn: 2,
+    trunkFt3: IB_TRUNK_FT3,
   }
 }
 
@@ -334,6 +339,7 @@ function WebModeler() {
           vbFt3: Number((base.vbFt3 * n).toFixed(2)),
           sealedVbFt3: Number((base.sealedVbFt3 * n).toFixed(2)),
           driveW: base.driveW * n,
+          trunkFt3: prev?.trunkFt3 ?? base.trunkFt3,
         }
       })
   }
@@ -371,7 +377,10 @@ function WebModeler() {
     const ported: Alignment & { kind: 'ported' } = { kind: 'ported', vbL, fbHz: inputs.fbHz }
     const sealedSame: Alignment = { kind: 'sealed', vbL }
     const sealedUser: Alignment = { kind: 'sealed', vbL: sealedVbL }
-    const ib: Alignment = { kind: 'ib' }
+    // IB: each sub sees its share of the trunk's air behind it.
+    const ib: Alignment = { kind: 'ib', trunkL: (inputs.trunkFt3 * LITERS_PER_FT3) / n }
+    const ibLabel = `IB, ${inputs.trunkFt3.toFixed(1)} ft³ trunk`
+    const trunkNums = sealedAlignment(ts, (inputs.trunkFt3 * LITERS_PER_FT3) / n)
     const sealed707Box = sealedBoxForQtc(ts)
     const sealed707: Alignment | null = sealed707Box ? { kind: 'sealed', vbL: sealed707Box.vbL } : null
     const active: Alignment = mode === 'ported' ? ported : mode === 'sealed' ? sealedUser : ib
@@ -399,7 +408,7 @@ function WebModeler() {
             ...(sealed707
               ? [{ label: 'Sealed Qtc 0.707', color: SERIES.sealed707, dash: [2, 3] as number[], align: sealed707 }]
               : []),
-            { label: 'Infinite baffle', color: SERIES.ib, dash: [10, 4], align: ib },
+            { label: ibLabel, color: SERIES.ib, dash: [10, 4], align: ib },
           ]
         : mode === 'sealed'
           ? [
@@ -412,10 +421,10 @@ function WebModeler() {
               ...(sealed707
                 ? [{ label: 'Sealed Qtc 0.707', color: SERIES.sealed707, dash: [2, 3] as number[], align: sealed707 }]
                 : []),
-              { label: 'Infinite baffle', color: SERIES.ib, dash: [10, 4], align: ib },
+              { label: ibLabel, color: SERIES.ib, dash: [10, 4], align: ib },
             ]
           : [
-              { label: 'Infinite baffle', color: SERIES.ib, dash: null, align: ib },
+              { label: ibLabel, color: SERIES.ib, dash: null, align: ib },
               ...(sealed707
                 ? [{ label: 'Sealed Qtc 0.707', color: SERIES.sealed707, dash: [2, 3] as number[], align: sealed707 }]
                 : []),
@@ -439,9 +448,9 @@ function WebModeler() {
         : mode === 'sealed'
           ? [
               { label: 'Sealed', color: SERIES.sealedSame, dash: null, points: exPoints(sealedUser) },
-              { label: 'Infinite baffle', color: SERIES.ib, dash: [10, 4], points: exPoints(ib) },
+              { label: ibLabel, color: SERIES.ib, dash: [10, 4], points: exPoints(ib) },
             ]
-          : [{ label: 'Infinite baffle', color: SERIES.ib, dash: null, points: exPoints(ib) }]
+          : [{ label: ibLabel, color: SERIES.ib, dash: null, points: exPoints(ib) }]
 
     const maxSpl: Series[] = [
       {
@@ -518,6 +527,7 @@ function WebModeler() {
       ts,
       sealed707Box,
       sealedNums,
+      trunkNums,
       spl,
       groupDelay,
       excursion,
@@ -657,6 +667,14 @@ function WebModeler() {
           {
             label: 'This sealed box',
             value: `Qtc ${sealedNums.qtc.toFixed(2)} · Fc ${Math.round(sealedNums.fcHz)} Hz · α ${sealedNums.alpha.toFixed(2)}`,
+          },
+        ]
+      : []),
+    ...(mode === 'ib'
+      ? [
+          {
+            label: 'This trunk',
+            value: `Qtc ${model.trunkNums.qtc.toFixed(2)} · Fc ${Math.round(model.trunkNums.fcHz)} Hz${inp.driverCount > 1 ? ` · ${(inp.trunkFt3 / inp.driverCount).toFixed(1)} ft³ per sub` : ''}`,
           },
         ]
       : []),
@@ -854,7 +872,7 @@ function WebModeler() {
           ? `Ported — ${inp.vbFt3.toFixed(2)} ft³ net @ ${inp.fbHz.toFixed(1)} Hz · ${model.portLabel} · ${wattsLabel} input`
           : mode === 'sealed'
             ? `Sealed — ${inp.sealedVbFt3.toFixed(2)} ft³ · Qtc ${sealedNums.qtc.toFixed(2)} · ${wattsLabel} input`
-            : `Infinite baffle · ${wattsLabel} input`
+            : `Infinite baffle · ${inp.trunkFt3.toFixed(1)} ft³ trunk · Qtc ${model.trunkNums.qtc.toFixed(2)} · ${wattsLabel} input`
       await downloadModelReport({
         driverLabel: systemLabel,
         custom,
@@ -975,6 +993,20 @@ function WebModeler() {
                 onChange={(v) => patch({ sealedVbFt3: v })}
                 width={sliderWidth}
                 ariaLabel="Sealed enclosure net volume, cubic feet"
+              />
+            ) : null}
+            {mode === 'ib' ? (
+              <SliderGroup
+                label="Trunk air"
+                unit="ft³"
+                min={3}
+                max={40}
+                step={0.5}
+                value={inp.trunkFt3}
+                onChange={(v) => patch({ trunkFt3: v })}
+                width={sliderWidth}
+                ariaLabel="Trunk air behind the infinite-baffle subs, cubic feet"
+                decimals={1}
               />
             ) : null}
             <View style={{ marginTop: labelBand, height: CONTROL_BAND, justifyContent: 'center' } as any}>
