@@ -552,9 +552,13 @@ export async function fetchPackagesForVehicle(
   const tweeterOk = (v: VariantRow) =>
     v.tweeter_mount !== 'factory' || v.front_stage === 'wideband-dash' || !!vehicle.factory_tweeter
   if (vehicle.vehicle_category === 'truck') {
-    // a truck lists only the variants its sub space can take
+    // a truck lists only the variants its sub space can take; front subs under the
+    // seats are no use in a regular cab (Brett, 2026-11-29)
+    const frontSubOk = (v: VariantRow) =>
+      vehicle.cab_type !== 'regular_cab' || !(cat.parts.get(v.id) ?? []).some((p) => p.role === 'front_sub')
     return cat.variants
       .filter(doorOk)
+      .filter(frontSubOk)
       .filter(dashOk)
       .filter(tweeterOk)
       .filter((v) => installOptions(cat, v, vehicle).length > 0)
