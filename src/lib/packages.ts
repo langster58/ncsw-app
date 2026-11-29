@@ -98,8 +98,8 @@ export type Vehicle = {
   // True when NCSW does not install a substage in this vehicle at all; the
   // page shows `substage_not_offered_reason` instead of a package list.
   substage_not_offered?: boolean | null
-  // the front-sub systems are not offered in this vehicle
-  front_subs_not_offered?: boolean | null
+  // one of the 15 body types; packages list the ones they are built for
+  body_type?: string | null
   substage_not_offered_reason?: string | null
   // Trucks only. `substage_topologies` lists the enclosure types the truck
   // takes; the four figures below are what lanefit.py judged the cut-the-body
@@ -167,7 +167,7 @@ const VEHICLE_FIELDS = [
   'vehicle_category', 'segment', 'cab_type', 'cab_type_name',
   'luggage_volume_cuft', 'acoustic_volume_cuft',
   'boot_width_in', 'boot_height_in', 'boot_depth_in',
-  'substage_not_offered', 'substage_not_offered_reason', 'front_subs_not_offered',
+  'substage_not_offered', 'substage_not_offered_reason', 'body_type',
   'substage_blowthrough_option', 'substage_ib_bed_option',
   'truck_wall_width_in', 'truck_wall_height_in', 'truck_ib_wall_depth_in', 'truck_floor_ib_height_in',
   'substage_lane', 'substage_width_in', 'substage_depth_in', 'substage_height_in', 'rear_seat_lift_in', 'substage_pockets', 'cab_format',
@@ -553,15 +553,13 @@ export async function fetchPackagesForVehicle(
   // car needs one; the dash wideband's tweeter goes in its own dash spot (Brett, 2026-11-29).
   const tweeterOk = (v: VariantRow) =>
     v.tweeter_mount !== 'factory' || v.front_stage === 'wideband-dash' || !!vehicle.factory_tweeter
-  // Body types marked as not getting front subs: regular and extended cabs,
-  // two-seaters, the smallest hatchbacks (Brett, 2026-11-29).
-  const frontSubOk = (v: VariantRow) =>
-    !vehicle.front_subs_not_offered || !(cat.parts.get(v.id) ?? []).some((p) => p.role === 'front_sub')
+  // Layer 1: the packages built for this body type, less the ones this car's doors,
+  // dash, tweeter locations or bass space cannot take.
+  const builtFor = (v: VariantRow) => !!vehicle.body_type && (v.body_types ?? []).includes(vehicle.body_type)
   if (vehicle.vehicle_category === 'truck') {
-    // a truck lists only the variants its sub space can take
     return cat.variants
+      .filter(builtFor)
       .filter(doorOk)
-      .filter(frontSubOk)
       .filter(dashOk)
       .filter(tweeterOk)
       .filter((v) => installOptions(cat, v, vehicle).length > 0)
@@ -578,16 +576,15 @@ export async function fetchPackagesForVehicle(
   return cat.variants
     .filter(doorOk)
     .filter(dashOk)
+    .filter(builtFor)
     .filter(tweeterOk)
-    .filter(frontSubOk)
     .filter((v) => {
       const need = v.sealed_box_min_ft3 == null ? null : Number(v.sealed_box_min_ft3)
       const boxed = v.bass_installation === 'sealed' || v.bass_installation === 'ported'
       return space == null || need == null || !boxed || need <= space
     })
-    // an infinite baffle variant is listed only where the car can take one
-    .filter((v) => !truckOnly(v))
-    .filter((v) => v.bass_installation !== 'infinite-baffle' || installSlugsFor(vehicle, v.bass_installation).length > 0)
+    // an infinite baffle package is listed only where the car can take one
+    .filter((v) => v.bass_installation !== 'infinite-baffle' || installOptions(cat, v, vehicle).length > 0)
     .map((v) => variantSummary(v, cat, vehicle))
     .filter((p) => !filters.topology || p.topology === filters.topology)
     .filter((p) => !filters.bassAlignment || p.bass_alignment === filters.bassAlignment)
@@ -624,15 +621,14 @@ type VariantRow = {
   front_stage: string | null
   bass_installation: string | null
   sub_stage: string | null
-  sub_output_db: number | string | null
   sealed_box_min_ft3: number | string | null
-  sealed_box_ideal_ft3: number | string | null
-  sort: number | null
   dsp: string | null
   // this variant's own base install price, over the system's (the budget versions)
   install_price?: number | string | null
   // 'factory': tweeters go only in a factory location, no posts (the budget install)
   tweeter_mount?: string | null
+  body_types: string[] | null
+  bass_places: string[] | null
 }
 
 export type VariantPart = {
@@ -674,13 +670,13 @@ type VariantCatalog = {
   enclosures: EnclosurePriceRow[]
 }
 
-// The installations a sub stage can be sold in (installSlugsFor decides which
+// The installations a sub stage can be sold in (each package lists its own; bassPlaces decides which
 // a given vehicle takes). The prefab sealed box is priced at what the box costs
 // to buy; fitting it is part of the base install.
 const INSTALLATIONS = [
   'prefab-sealed', 'prefab-ported', 'fabricated-ported', 'fabricated-sealed', 'integrated', 'stealth', 'baffle-sealed',
   'sealed-pass-through', 'sealed-rear-deck', 'trunk-ib', 'fabricated-ib', 'true-ib-manifold',
-  'quarter-panel-ib', 'underseat', 'underseat-ported', 'truck-seat-lift', 'blow-through', 'truck-wall-ib-cab', 'truck-wall-ib-bed', 'truck-floor-ib',
+  'quarter-panel-ib', 'underseat', 'underseat-ported', 'truck-seat-lift', 'truck-wall-ib-cab', 'truck-wall-ib-bed', 'truck-floor-ib',
   'behind-seat', 'behind-seat-ported', 'truck-rear-floor-ib',
 ]
 
@@ -692,15 +688,41 @@ let variantCatalog: Promise<VariantCatalog> | null = null
  * exist", which would tell a customer a system is not offered in their car. */
 const twice = <T,>(get: () => Promise<T>): Promise<T> => get().catch(() => get())
 
-/** Every variant, its parts, and the catalog row behind each part. Small
+/** A package as it is stored: the front speakers, front subs, bass and amps, the body
+ * types it is built for, the places its bass can go, and the DSPs it can use. */
+type PackageRow = Omit<VariantRow, 'dsp'> & { dsps: string[] | null }
+type PackagePartRow = Omit<VariantPart, 'variant'> & { package: number }
+
+/** A package with a DSP chosen is what the page shows: the DSP and its remote come from
+ * the customer's answers, so they are not part of the package. The id carries both. */
+function withDsps(packages: PackageRow[], rows: PackagePartRow[], remotes: Map<string, string | null>) {
+  const byPackage = new Map<number, PackagePartRow[]>()
+  for (const r of rows) byPackage.set(r.package, [...(byPackage.get(r.package) ?? []), r])
+  const variants: VariantRow[] = []
+  const parts: VariantPart[] = []
+  for (const { dsps, ...p } of packages) {
+    ;[...(dsps ?? [])].sort().forEach((dsp, i) => {
+      const id = 100000 + p.id * 100 + i
+      variants.push({ ...p, id, dsp })
+      for (const { package: _p, ...r } of byPackage.get(p.id) ?? []) parts.push({ ...r, variant: id })
+      parts.push({ id: -1, variant: id, role: 'dsp', part_collection: 'dsp_processors', part_slug: dsp, quantity: 1 })
+      const remote = remotes.get(dsp)
+      if (remote) parts.push({ id: -2, variant: id, role: 'dsp_remote', part_collection: 'accessories', part_slug: remote, quantity: 1 })
+    })
+  }
+  return { variants, parts }
+}
+
+/** Every package, its parts, and the catalog row behind each part. Small
  * (tens of variants), so it is read once per page load and reused. */
 function loadVariantCatalog(): Promise<VariantCatalog> {
   if (!variantCatalog) {
     variantCatalog = (async () => {
-      const [variants, parts, systems, installTypes] = await Promise.all([
+      const [packageRows, packageParts, dsps, systems, installTypes] = await Promise.all([
         // every variant and part: a cap here silently drops systems once the catalog grows
-        getItems<VariantRow>('system_variants', { sort: ['sort', 'id'], limit: -1 }),
-        getItems<VariantPart>('system_variant_parts', { limit: -1 }),
+        twice(() => getItems<PackageRow>('packages', { sort: ['id'], limit: -1 })),
+        twice(() => getItems<PackagePartRow>('package_parts', { sort: ['id'], limit: -1 })),
+        twice(() => getItems<{ slug: string; remote: string | null }>('dsp_processors', { fields: ['slug', 'remote'], limit: 50 })),
         twice(() => getItems<{ id: number; install_price: number | string | null }>('systems', { limit: 100 })),
         twice(() => getItems<InstallTypeRow>('install_types', {
           filter: { slug: { _in: INSTALLATIONS } },
@@ -708,6 +730,7 @@ function loadVariantCatalog(): Promise<VariantCatalog> {
           limit: 30,
         })),
       ])
+      const { variants, parts } = withDsps(packageRows, packageParts, new Map(dsps.map((d) => [d.slug, d.remote])))
       const boxOptions = await twice(() => getItems<BoxOption>('box_options', { sort: ['kind', 'sort'], limit: 50 }))
       const enclosures = installTypes.length
         ? await twice(() => getItems<EnclosurePriceRow>('sub_enclosures', {
@@ -848,102 +871,50 @@ function behindSeatFits(v: SeatFacts, size: number, count: number, depthIn: numb
   return ported ? d >= 8.75 && gross >= 4 : minFt3 == null || gross >= minFt3
 }
 
-/** Trucks, the two-way and its wideband version (systems 1 and 6; Brett, 2026-11-29):
- * which sub goes in which place. Null = another system, or not a truck, so the older
- * rules stand. No box ever goes in the bed: a cut through the wall is for infinite baffle. */
-function truckTwoWaySlugs(cat: VariantCatalog, v: VariantRow, vehicle: SeatFacts | null, size: number, count: number): string[] | null {
-  if (vehicle?.vehicle_category !== 'truck' || !isTwoWay(v)) return null
-  const lane = vehicle.substage_lane
-  const behind = lane === 'behind-front-seat' || lane === 'behind-rear-seat' || lane === 'jump-seats-deleted' || lane === 'rear-seat-deleted'
-  if (v.bass_installation === 'ported') return lane === 'under-seat-lifted' ? ['underseat-ported'] : behind ? ['behind-seat-ported'] : []
-  if (v.bass_installation !== 'infinite-baffle') {
-    return lane === 'under-seat-lifted' ? ['underseat'] : behind ? ['behind-seat'] : []
+/** Does this car have the place at all? Facts about the car only; whether a given sub
+ * fits there is measured in installOptions. */
+function carHasPlace(place: string, v: SeatFacts): boolean {
+  const cargo = v.vehicle_category === 'cargo'
+  const trunk = v.vehicle_category === 'trunk' && v.body_style !== 'Convertible'
+  const lane = v.substage_lane
+  switch (place) {
+    case 'prefab-sealed': case 'fabricated-sealed': case 'prefab-ported': case 'fabricated-ported':
+      return v.vehicle_category !== 'truck'
+    case 'integrated': case 'stealth': case 'fabricated-ib': case 'quarter-panel-ib': case 'true-ib-manifold':
+      return cargo
+    case 'trunk-ib': case 'baffle-sealed': return trunk && v.rear_seat_fold === 'folds'
+    case 'sealed-pass-through': return trunk && v.rear_seat_fold === 'fixed' && v.rear_seat_ski_pass === true
+    case 'sealed-rear-deck': return trunk && v.rear_seat_fold === 'fixed' && v.rear_seat_ski_pass === false
+    case 'underseat': case 'underseat-ported': case 'truck-rear-floor-ib': return lane === 'under-seat-lifted'
+    case 'behind-seat': case 'behind-seat-ported':
+      return lane === 'behind-front-seat' || lane === 'behind-rear-seat' || lane === 'jump-seats-deleted' || lane === 'rear-seat-deleted'
+    case 'truck-floor-ib': return v.truck_floor_ib_height_in != null
+    case 'truck-wall-ib-cab': return v.truck_ib_wall_depth_in != null
+    case 'truck-wall-ib-bed': return !!v.substage_ib_bed_option
+    default: return false
   }
-  const wall = [...(vehicle.truck_ib_wall_depth_in != null ? ['truck-wall-ib-cab'] : []), ...(vehicle.substage_ib_bed_option ? ['truck-wall-ib-bed'] : [])]
-  const sub = (cat.parts.get(v.id) ?? []).find((p) => p.role === 'subwoofer')
-  // the back wall: one Ultimax 18 for one hole, or two behind the 8 in doors
-  if (sub?.part_slug === 'dayton-audio-umii18-22') return wall
-  // the lowest-priced version: one GRS 12 on the wall, only where its sealed box has no room in the cab
-  if (lowestPricedIb(v)) {
-    const depth = Number(cat.rows.get(partKey('subwoofers', 'grs-12sw-4he'))?.mounting_depth_in)
-    const inCab = lane === 'under-seat-lifted' ? underseatFits(vehicle, 12, 1, depth, GRS_12_MIN_FT3)
-      : behind && behindSeatFits(vehicle, 12, 1, depth, GRS_12_MIN_FT3, false)
-    return inCab ? [] : wall
-  }
-  if (size !== 15 || count !== 2) return []
-  return [
-    ...(lane === 'under-seat-lifted' ? ['truck-rear-floor-ib'] : []),
-    ...(vehicle.truck_floor_ib_height_in != null ? ['truck-floor-ib'] : []),
-    // two 15s only where the wall is too short for the 18
-    ...(truckWallFits(vehicle, 18, 1, null, false) ? [] : wall),
-  ]
 }
 
-const isTwoWay = (v: VariantRow) => v.system === 1 || v.system === 6
+/** The places this package's bass can go in this car. Two of a package's places are a
+ * back wall with a condition: one an 18 in sub does not fit, and one in a truck whose cab
+ * has no room for this sub's sealed box. With no car chosen, every place but a truck's. */
+function bassPlaces(v: VariantRow, vehicle: SeatFacts | null, size: number, count: number, depthIn: number | null): string[] {
+  const listed = v.bass_places ?? []
+  if (!vehicle) return listed.filter((p) => !p.startsWith('truck-') && !p.startsWith('underseat') && !p.startsWith('behind-seat'))
+  const wall = ['truck-wall-ib-cab', 'truck-wall-ib-bed']
+  return listed.flatMap((p) => {
+    if (p === 'truck-wall-ib-no-18') return truckWallFits(vehicle, 18, 1, null, false) ? [] : wall
+    if (p === 'truck-wall-ib-no-cab-box') {
+      const boxFits = carHasPlace('underseat', vehicle) ? underseatFits(vehicle, size, count, depthIn, GRS_12_MIN_FT3)
+        : carHasPlace('behind-seat', vehicle) && behindSeatFits(vehicle, size, count, depthIn, GRS_12_MIN_FT3, false)
+      return boxFits ? [] : wall
+    }
+    return [p]
+  }).filter((p) => carHasPlace(p, vehicle))
+}
 
 /** Smallest proper sealed box for one GRS SW-4HE 12. */
 const GRS_12_MIN_FT3 = 0.64
-
-const lowestPricedIb = (v: VariantRow) =>
-  isTwoWay(v) && v.bass_installation === 'infinite-baffle' && v.sub_stage === '1x grs-12sw-4he'
-
-/** Back-wall stages made for trucks: one Ultimax 18, and the lowest-priced version's one
- * GRS 12. No car is offered them. */
-const truckOnly = (v: VariantRow) =>
-  (isTwoWay(v) && v.sub_stage === '1x dayton-audio-umii18-22') || lowestPricedIb(v)
-
-/** Which installations this car can take for a sealed or an infinite baffle sub
- * stage.
- * Sealed: every car takes the prefab box and a box Brett builds; a cargo-area
- * car (SUV, wagon, hatchback) adds the integrated box and the stealth tub; a
- * sedan or coupe whose rear seat folds adds baffle sealed; a fixed rear seat
- * adds the pass-through (seat has a ski opening) or the rear-deck enclosure (it
- * has none). Convertibles take the prefab and built boxes only.
- * Infinite baffle: trunk IB behind a folding rear seat (sedans and coupes, not
- * convertibles); true IB or the true IB manifold in a cargo-area car. Other
- * cars take no infinite baffle. With no car chosen, every installation of that
- * kind is listed. */
-function installSlugsFor(vehicle: SeatFacts | null, bass: string | null): string[] {
-  // Ported: the ported box Brett builds, or "prefab ported": a ready-made sealed box of known volume that
-  // NCSW ports to its own design, offered only to the subs that design is for (sub_enclosures.fits_subwoofers).
-  // Store-bought ported boxes are never offered (Brett 2026-11-28). Any car or SUV with room (not trucks yet).
-  // Trucks: the made-to-measure ported box under the rear seat, only for the subs it is designed for (2026-11-29).
-  if (bass === 'ported') {
-    if (vehicle?.vehicle_category !== 'truck') return ['prefab-ported', 'fabricated-ported']
-    return vehicle.substage_lane === 'under-seat-lifted' ? ['underseat-ported'] : []
-  }
-  if (vehicle?.vehicle_category === 'truck') {
-    const out: string[] = []
-    if (bass === 'infinite-baffle') {
-      if (vehicle.truck_ib_wall_depth_in != null) out.push('truck-wall-ib-cab')
-      if (vehicle.substage_ib_bed_option) out.push('truck-wall-ib-bed')
-      if (vehicle.truck_floor_ib_height_in != null) out.push('truck-floor-ib')
-    } else {
-      if (vehicle.substage_lane === 'under-seat-lifted') out.push('underseat')
-      if (vehicle.substage_blowthrough_option) out.push('blow-through')
-    }
-    return out
-  }
-  const cargo = vehicle?.vehicle_category === 'cargo'
-  const trunk = vehicle?.vehicle_category === 'trunk' && vehicle?.body_style !== 'Convertible'
-  if (bass === 'infinite-baffle') {
-    if (!vehicle) return ['trunk-ib', 'fabricated-ib', 'quarter-panel-ib', 'true-ib-manifold']
-    if (cargo) return ['fabricated-ib', 'quarter-panel-ib', 'true-ib-manifold']
-    if (trunk && vehicle.rear_seat_fold === 'folds') return ['trunk-ib']
-    return []
-  }
-  const slugs = ['prefab-sealed', 'fabricated-sealed']
-  if (!vehicle) return [...slugs, 'integrated', 'stealth', 'baffle-sealed', 'sealed-pass-through', 'sealed-rear-deck']
-  if (cargo) slugs.push('integrated', 'stealth')
-  if (trunk) {
-    if (vehicle.rear_seat_fold === 'folds') slugs.push('baffle-sealed')
-    if (vehicle.rear_seat_fold === 'fixed') {
-      if (vehicle.rear_seat_ski_pass === true) slugs.push('sealed-pass-through')
-      else if (vehicle.rear_seat_ski_pass === false) slugs.push('sealed-rear-deck')
-    }
-  }
-  return slugs
-}
 
 function installOptions(cat: VariantCatalog, v: VariantRow, vehicle: SeatFacts | null): InstallOption[] {
   const sub = (cat.parts.get(v.id) ?? []).find((p) => p.role === 'subwoofer')
@@ -957,8 +928,8 @@ function installOptions(cat: VariantCatalog, v: VariantRow, vehicle: SeatFacts |
   const boxed = (v.bass_installation ?? 'sealed') === 'sealed' || v.bass_installation === 'ported'
   const largeBox = boxed && needFt3 != null && needFt3 >= LARGE_BOX_FT3
   const out: InstallOption[] = []
-  if (truckOnly(v) && vehicle?.vehicle_category !== 'truck') return []
-  for (const slug of truckTwoWaySlugs(cat, v, vehicle, Number(size), count) ?? installSlugsFor(vehicle, v.bass_installation)) {
+  const depthIn = subRow?.mounting_depth_in == null ? null : Number(subRow.mounting_depth_in)
+  for (const slug of bassPlaces(v, vehicle, Number(size), count, depthIn)) {
     const it = cat.installTypes.find((i) => i.slug === slug)
     if (!it || (it.bass_installation ?? 'sealed') !== (v.bass_installation ?? 'sealed')) continue
     let lift = 0
