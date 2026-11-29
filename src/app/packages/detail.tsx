@@ -183,7 +183,7 @@ export default function PackageDetailScreen() {
   const [finish, setFinish] = useState('')
   const [tweeterOpts, setTweeterOpts] = useState<TweeterOption[]>([])
   const [tweeterChosen, setTweeterChosen] = useState('')
-  const [choices, setChoices] = useState<{ front: SystemChoice[]; bass: SystemChoice[]; dsp: (SystemChoice & { dsp: string | null })[] }>({ front: [], bass: [], dsp: [] })
+  const [choices, setChoices] = useState<{ front: SystemChoice[]; frontSub: SystemChoice[]; bass: SystemChoice[]; dsp: (SystemChoice & { dsp: string | null })[] }>({ front: [], frontSub: [], bass: [], dsp: [] })
   const [huOpts, setHuOpts] = useState<HeadUnitOption[]>([])
   const [hu, setHu] = useState(typeof params.hu === 'string' ? params.hu : 'factory')
   const [adapter, setAdapter] = useState(typeof params.ad === 'string' ? params.ad : PHONE_ADAPTERS[0])
@@ -243,7 +243,7 @@ export default function PackageDetailScreen() {
         const tw = await fetchTweeterOptions(v).catch(() => [] as TweeterOption[])
         if (!live) return
         setTweeterOpts(tw); setTweeterChosen(tw[0]?.slug ?? '')
-        const ch = await fetchSystemChoices(sku, v).catch(() => ({ front: [], bass: [], dsp: [] }))
+        const ch = await fetchSystemChoices(sku, v).catch(() => ({ front: [], frontSub: [], bass: [], dsp: [] }))
         if (!live) return
         setChoices(ch)
         const [hus, dr] = await Promise.all([
@@ -598,9 +598,9 @@ export default function PackageDetailScreen() {
                   </View>
                 ) : null}
 
-                {choices.front.length > 1 || choices.bass.length > 1 ? (
+                {choices.front.length > 1 || choices.frontSub.length > 1 || choices.bass.length > 1 ? (
                   <View style={{ marginTop: tableTop as any }}>
-                    {([['Front speakers', choices.front], ['Bass', choices.bass]] as const).map(([label, list]) =>
+                    {([['Front speakers', choices.front], ['Front subs', choices.frontSub], ['Bass', choices.bass]] as const).map(([label, list]) =>
                       list.length > 1 ? (
                         <FilterChipGroup
                           key={label}

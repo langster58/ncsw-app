@@ -348,6 +348,9 @@ export type PackageSummary = {
   // the system this variant belongs to, and its three choices in plain names
   system?: number | null
   front_name?: string
+  // the front speakers alone, and the front subs alone (front_name has both)
+  front_set?: string
+  front_sub_name?: string
   bass_name?: string
   dsp_name?: string
   // the parts worth a photo on a system card, in display order
@@ -922,6 +925,8 @@ function variantSummary(v: VariantRow, cat: VariantCatalog, vehicle: SeatFacts |
     dsp_id: v.dsp,
     system: v.system,
     front_name: front,
+    front_set: [...named('midbass'), ...named('midrange'), ...named('wideband'), ...named('tweeter')].join(' + '),
+    front_sub_name: fsub ? `${fsub.quantity > 1 ? `${fsub.quantity} × ` : ''}${partName(cat, fsub)}` : '',
     bass_name: subs,
     dsp_name: dsp,
     photos: ['midbass', 'wideband', 'tweeter', 'front_sub', 'subwoofer']
@@ -1010,21 +1015,24 @@ export type SystemChoice = { sku: string; label: string; price: number | null; c
  * bass and DSP, and the other bass stages with the same front speakers and DSP,
  * limited to what this vehicle can take. The DSP is not a choice; it follows the
  * car's factory system. */
-export async function fetchSystemChoices(sku: string, vehicle: Vehicle | null): Promise<{ front: SystemChoice[]; bass: SystemChoice[]; dsp: (SystemChoice & { dsp: string | null })[] }> {
+export async function fetchSystemChoices(sku: string, vehicle: Vehicle | null): Promise<{ front: SystemChoice[]; frontSub: SystemChoice[]; bass: SystemChoice[]; dsp: (SystemChoice & { dsp: string | null })[] }> {
   const cat = await loadVariantCatalog()
   const cur = cat.variants.find((x) => String(x.id) === sku)
-  if (!cur) return { front: [], bass: [], dsp: [] }
+  if (!cur) return { front: [], frontSub: [], bass: [], dsp: [] }
   const allowed = vehicle ? new Set((await fetchPackagesForVehicle(vehicle)).map((p) => p.sku)) : null
   const slugs = (id: number, roles: string[]) =>
     variantParts(cat, id).filter((p) => roles.includes(p.role)).map((p) => `${p.part_slug}x${p.quantity || 1}`).join('+')
   const frontKey = (id: number) => slugs(id, ['midbass', 'midrange', 'wideband', 'tweeter'])
+  // the front subs are their own choice, so every other choice keeps the ones picked
+  const frontSubKey = (id: number) => slugs(id, ['front_sub'])
   const bassKey = (v: VariantRow) => `${v.bass_installation ?? 'sealed'}|${slugs(v.id, ['subwoofer'])}`
   const names = (id: number, roles: string[]) =>
     variantParts(cat, id).filter((p) => roles.includes(p.role)).map((p) => `${(p.quantity || 1) > 1 && p.role === 'subwoofer' ? `${p.quantity} × ` : ''}${partName(cat, p)}`).join(' + ')
   const ok = (v: VariantRow) => v.id === cur.id || !allowed || allowed.has(String(v.id))
   const dspSiblings = cat.variants
-    .filter((v) => v.system === cur.system && ok(v) && frontKey(v.id) === frontKey(cur.id) && bassKey(v) === bassKey(cur))
-  const siblings = cat.variants.filter((v) => v.system === cur.system && v.dsp === cur.dsp && ok(v))
+    .filter((v) => v.system === cur.system && ok(v) && frontSubKey(v.id) === frontSubKey(cur.id) && frontKey(v.id) === frontKey(cur.id) && bassKey(v) === bassKey(cur))
+  const sameDsp = cat.variants.filter((v) => v.system === cur.system && v.dsp === cur.dsp && ok(v))
+  const siblings = sameDsp.filter((v) => frontSubKey(v.id) === frontSubKey(cur.id))
   const pick = (v: VariantRow, label: string): SystemChoice => ({
     sku: String(v.id), label, current: v.id === cur.id,
     price: vehicle ? variantInstalled(cat, v, vehicle) : variantPartsTotal(cat, v.id),
@@ -1046,9 +1054,12 @@ export async function fetchSystemChoices(sku: string, vehicle: Vehicle | null): 
   const bass = siblings
     .filter((v) => frontKey(v.id) === frontKey(cur.id))
     .map((v) => pick(v, `${names(v.id, ['subwoofer'])}, ${v.bass_installation === 'infinite-baffle' ? 'infinite baffle' : v.bass_installation === 'ported' ? 'ported' : 'sealed'}`))
+  const frontSub = sameDsp
+    .filter((v) => frontSubKey(v.id) && frontKey(v.id) === frontKey(cur.id) && v.front_stage === cur.front_stage && bassKey(v) === bassKey(cur))
+    .map((v) => pick(v, variantParts(cat, v.id).filter((p) => p.role === 'front_sub').map((p) => `${(p.quantity || 1) > 1 ? `${p.quantity} × ` : ''}${partName(cat, p)}`).join(' + ')))
   const byPrice = (a: SystemChoice, b: SystemChoice) => Number(a.price ?? Infinity) - Number(b.price ?? Infinity)
   const dsp = dspSiblings.map((v) => ({ ...pick(v, names(v.id, ['dsp'])), dsp: v.dsp }))
-  return { front: front.sort(byPrice), bass: bass.sort(byPrice), dsp: dsp.sort(byPrice) }
+  return { front: front.sort(byPrice), frontSub: frontSub.sort(byPrice), bass: bass.sort(byPrice), dsp: dsp.sort(byPrice) }
 }
 
 // ------------------------------------------------------------- head unit
