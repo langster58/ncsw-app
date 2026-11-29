@@ -848,11 +848,11 @@ function behindSeatFits(v: SeatFacts, size: number, count: number, depthIn: numb
   return ported ? d >= 8.75 && gross >= 4 : minFt3 == null || gross >= minFt3
 }
 
-/** Trucks, the two-way and its wideband version (systems 1 and 6; Brett, 2026-11-29):
+/** Trucks, every system but the under-seat one (systems 1 and 3 to 9; Brett, 2026-11-29):
  * which sub goes in which place. Null = another system, or not a truck, so the older
  * rules stand. No box ever goes in the bed: a cut through the wall is for infinite baffle. */
 function truckTwoWaySlugs(cat: VariantCatalog, v: VariantRow, vehicle: SeatFacts | null, size: number, count: number): string[] | null {
-  if (vehicle?.vehicle_category !== 'truck' || !isTwoWay(v)) return null
+  if (vehicle?.vehicle_category !== 'truck' || !(isTwoWay(v) || isFrontSubSystem(v))) return null
   const lane = vehicle.substage_lane
   const behind = lane === 'behind-front-seat' || lane === 'behind-rear-seat' || lane === 'jump-seats-deleted' || lane === 'rear-seat-deleted'
   if (v.bass_installation === 'ported') return lane === 'under-seat-lifted' ? ['underseat-ported'] : behind ? ['behind-seat-ported'] : []
@@ -861,7 +861,7 @@ function truckTwoWaySlugs(cat: VariantCatalog, v: VariantRow, vehicle: SeatFacts
   }
   const wall = [...(vehicle.truck_ib_wall_depth_in != null ? ['truck-wall-ib-cab'] : []), ...(vehicle.substage_ib_bed_option ? ['truck-wall-ib-bed'] : [])]
   const sub = (cat.parts.get(v.id) ?? []).find((p) => p.role === 'subwoofer')
-  // the back wall: one Ultimax 18 for one hole, or two behind the 8 in doors
+  // the back wall: one Ultimax 18 for one hole; two behind the 8 in doors or front subs
   if (sub?.part_slug === 'dayton-audio-umii18-22') return wall
   // the lowest-priced version: one GRS 12 on the wall, only where its sealed box has no room in the cab
   if (lowestPricedIb(v)) {
@@ -881,16 +881,19 @@ function truckTwoWaySlugs(cat: VariantCatalog, v: VariantRow, vehicle: SeatFacts
 
 const isTwoWay = (v: VariantRow) => v.system === 1 || v.system === 6
 
+const isFrontSubSystem = (v: VariantRow) => v.system != null && [3, 4, 5, 7, 8, 9].includes(v.system)
+
 /** Smallest proper sealed box for one GRS SW-4HE 12. */
 const GRS_12_MIN_FT3 = 0.64
 
 const lowestPricedIb = (v: VariantRow) =>
   isTwoWay(v) && v.bass_installation === 'infinite-baffle' && v.sub_stage === '1x grs-12sw-4he'
 
-/** Back-wall stages made for trucks: one Ultimax 18, and the lowest-priced version's one
- * GRS 12. No car is offered them. */
+/** Back-wall stages made for trucks: one Ultimax 18, two in the front-sub systems, and the
+ * lowest-priced version's one GRS 12. No car is offered them. */
 const truckOnly = (v: VariantRow) =>
-  (isTwoWay(v) && v.sub_stage === '1x dayton-audio-umii18-22') || lowestPricedIb(v)
+  (isTwoWay(v) && v.sub_stage === '1x dayton-audio-umii18-22') ||
+  (isFrontSubSystem(v) && v.sub_stage === '2x dayton-audio-umii18-22') || lowestPricedIb(v)
 
 /** Which installations this car can take for a sealed or an infinite baffle sub
  * stage.
