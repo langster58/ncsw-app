@@ -578,6 +578,7 @@ export async function fetchPackagesForVehicle(
       return space == null || need == null || !boxed || need <= space
     })
     // an infinite baffle variant is listed only where the car can take one
+    .filter((v) => !truckOnly(cat, v))
     .filter((v) => v.bass_installation !== 'infinite-baffle' || installSlugsFor(vehicle, v.bass_installation).length > 0)
     .map((v) => variantSummary(v, cat, vehicle))
     .filter((p) => !filters.topology || p.topology === filters.topology)
@@ -672,6 +673,7 @@ const INSTALLATIONS = [
   'prefab-sealed', 'prefab-ported', 'fabricated-ported', 'fabricated-sealed', 'integrated', 'stealth', 'baffle-sealed',
   'sealed-pass-through', 'sealed-rear-deck', 'trunk-ib', 'fabricated-ib', 'true-ib-manifold',
   'quarter-panel-ib', 'underseat', 'underseat-ported', 'truck-seat-lift', 'blow-through', 'truck-wall-ib-cab', 'truck-wall-ib-bed', 'truck-floor-ib',
+  'behind-seat', 'behind-seat-ported', 'truck-rear-floor-ib',
 ]
 
 const partKey = (collection: string, slug: string) => `${collection}/${slug}`
@@ -806,6 +808,70 @@ function underseatFits(v: SeatFacts, size: number, count: number, depthIn: numbe
   return minFt3 == null || minFt3 <= (pockets * w * d * h) / 1728
 }
 
+/** Under a truck's rear seat, through the floor, motors up in the cab: the frames sit
+ * side by side within the seat's depth and each motor clears the seat by 3/4 in. */
+function rearFloorFits(v: SeatFacts, size: number, count: number, depthIn: number | null, unlifted: boolean): boolean {
+  const pockets = Math.max(1, Number(v.substage_pockets) || 1)
+  const frame = size + 0.8
+  const h = Number(v.substage_height_in) - (unlifted ? Number(v.rear_seat_lift_in ?? 0) : 0)
+  return frame <= Number(v.substage_depth_in) && Math.floor(Number(v.substage_width_in) / pockets / frame) * pockets >= count &&
+    depthIn != null && depthIn <= h - 0.75
+}
+
+/** A box behind the seat (subs facing the seatback, 1 in kept in front of them), or
+ * where the rear or jump seats come out. The ported box's 4 in port stands beside the
+ * subs and comes out the top: 8.75 in of space for its flares, 7 in beside the subs. */
+function behindSeatFits(v: SeatFacts, size: number, count: number, depthIn: number | null, minFt3: number | null, ported: boolean): boolean {
+  const out = v.substage_lane === 'jump-seats-deleted' || v.substage_lane === 'rear-seat-deleted'
+  const w = Number(v.substage_width_in) - 1.5
+  const d = Number(v.substage_depth_in)
+  const h = Number(v.substage_height_in) - 1.5
+  const frame = size + 0.8
+  if (!(w > 0 && h > 0) || depthIn == null) return false
+  if (out) {
+    const di = d - 1.5
+    if (frame > Math.max(di, h) || count * frame > w || depthIn > (di >= frame ? h : di) - 0.4) return false
+    const gross = (w * di * h) / 1728
+    return ported ? gross >= 3.5 : minFt3 == null || gross >= minFt3
+  }
+  if (depthIn > d - 2 || frame > h || count * frame + (ported ? 7 : 0) > w) return false
+  const gross = (w * (d - 2.5) * h) / 1728
+  // ported: 4 ft3 inside is the least that plays the bass-heavy tune inside the port's air speed
+  return ported ? d >= 8.75 && gross >= 4 : minFt3 == null || gross >= minFt3
+}
+
+/** Trucks, the two-way and its wideband version on 6.5 in doors (systems 1 and 6; Brett,
+ * 2026-11-29): which sub goes in which place. Null = not one of those variants, or not a
+ * truck, so the older rules stand. The lowest-priced version keeps its box in the bed. */
+function truckTwoWaySlugs(cat: VariantCatalog, v: VariantRow, vehicle: SeatFacts | null, size: number, count: number): string[] | null {
+  if (vehicle?.vehicle_category !== 'truck' || !twoWaySixFive(cat, v)) return null
+  const lane = vehicle.substage_lane
+  const behind = lane === 'behind-front-seat' || lane === 'behind-rear-seat' || lane === 'jump-seats-deleted' || lane === 'rear-seat-deleted'
+  if (v.bass_installation === 'ported') return lane === 'under-seat-lifted' ? ['underseat-ported'] : behind ? ['behind-seat-ported'] : []
+  if (v.bass_installation !== 'infinite-baffle') {
+    const out = lane === 'under-seat-lifted' ? ['underseat'] : behind ? ['behind-seat'] : []
+    return v.install_price != null && vehicle.substage_blowthrough_option ? [...out, 'blow-through'] : out
+  }
+  const wall = [...(vehicle.truck_ib_wall_depth_in != null ? ['truck-wall-ib-cab'] : []), ...(vehicle.substage_ib_bed_option ? ['truck-wall-ib-bed'] : [])]
+  // one 18 on the back wall, for one hole
+  if (size === 18 && count === 1) return wall
+  if (size !== 15 || count !== 2) return []
+  return [
+    ...(lane === 'under-seat-lifted' ? ['truck-rear-floor-ib'] : []),
+    ...(vehicle.truck_floor_ib_height_in != null ? ['truck-floor-ib'] : []),
+    // two 15s only where the wall is too short for the 18
+    ...(truckWallFits(vehicle, 18, 1, null, false) ? [] : wall),
+  ]
+}
+
+const twoWaySixFive = (cat: VariantCatalog, v: VariantRow) =>
+  (v.system === 1 || v.system === 6) &&
+  !(cat.parts.get(v.id) ?? []).some((p) => p.role === 'midbass' && p.part_slug === 'one-audio-mb8-e')
+
+/** One Ultimax 18 in the two-way is a truck's back-wall stage; no car is offered it. */
+const truckOnly = (cat: VariantCatalog, v: VariantRow) =>
+  twoWaySixFive(cat, v) && v.sub_stage === '1x dayton-audio-umii18-22'
+
 /** Which installations this car can take for a sealed or an infinite baffle sub
  * stage.
  * Sealed: every car takes the prefab box and a box Brett builds; a cargo-area
@@ -871,7 +937,8 @@ function installOptions(cat: VariantCatalog, v: VariantRow, vehicle: SeatFacts |
   const boxed = (v.bass_installation ?? 'sealed') === 'sealed' || v.bass_installation === 'ported'
   const largeBox = boxed && needFt3 != null && needFt3 >= LARGE_BOX_FT3
   const out: InstallOption[] = []
-  for (const slug of installSlugsFor(vehicle, v.bass_installation)) {
+  if (truckOnly(cat, v) && vehicle?.vehicle_category !== 'truck') return []
+  for (const slug of truckTwoWaySlugs(cat, v, vehicle, Number(size), count) ?? installSlugsFor(vehicle, v.bass_installation)) {
     const it = cat.installTypes.find((i) => i.slug === slug)
     if (!it || (it.bass_installation ?? 'sealed') !== (v.bass_installation ?? 'sealed')) continue
     let lift = 0
@@ -883,6 +950,15 @@ function installOptions(cat: VariantCatalog, v: VariantRow, vehicle: SeatFacts |
       const unlifted = { ...vehicle, substage_height_in: Number(vehicle.substage_height_in) - Number(vehicle.rear_seat_lift_in ?? 0) }
       if (!underseatFits(unlifted, Number(size), count, depth, minFt3)) lift = Number(cat.installTypes.find((i) => i.slug === 'truck-seat-lift')?.price ?? 0)
     }
+    if ((slug === 'behind-seat' || slug === 'behind-seat-ported') && vehicle) {
+      const depth = subRow?.mounting_depth_in == null ? null : Number(subRow.mounting_depth_in)
+      if (!behindSeatFits(vehicle, Number(size), count, depth, needFt3, slug === 'behind-seat-ported')) continue
+    }
+    if (slug === 'truck-rear-floor-ib' && vehicle) {
+      const depth = subRow?.mounting_depth_in == null ? null : Number(subRow.mounting_depth_in)
+      if (!rearFloorFits(vehicle, Number(size), count, depth, false)) continue
+      if (!rearFloorFits(vehicle, Number(size), count, depth, true)) lift = Number(cat.installTypes.find((i) => i.slug === 'truck-seat-lift')?.price ?? 0)
+    }
     if (vehicle && (slug === 'truck-wall-ib-cab' || slug === 'truck-wall-ib-bed' || slug === 'truck-floor-ib')) {
       const depth = subRow?.mounting_depth_in == null ? null : Number(subRow.mounting_depth_in)
       const ok = slug === 'truck-floor-ib'
@@ -892,7 +968,9 @@ function installOptions(cat: VariantCatalog, v: VariantRow, vehicle: SeatFacts |
     }
     // the manifold always carries two drivers
     if (slug === 'true-ib-manifold' && count !== 2) continue
-    const title = `${it.title ?? slug}${lift ? ', seat lifted' : ''}`
+    const seatOut = vehicle?.substage_lane === 'jump-seats-deleted' || vehicle?.substage_lane === 'rear-seat-deleted'
+    const name = !seatOut ? it.title : slug === 'behind-seat' ? 'Box where the seat comes out' : slug === 'behind-seat-ported' ? 'Ported box where the seat comes out' : it.title
+    const title = `${name ?? slug}${lift ? ', seat lifted' : ''}`
     const takesBoxOptions = !!it.takes_box_options
     // a flat price is the same whatever the sub size; otherwise (the prefab box)
     // the price is the matching box's own
