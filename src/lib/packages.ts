@@ -129,6 +129,8 @@ export type Vehicle = {
   rear_seat_fold?: string | null
   // a fixed seat's ski pass-through: true / false (blank = not settled)
   rear_seat_ski_pass?: boolean | null
+  // the factory tweeter location a budget install can use: 'sail' | 'dash' | 'a-pillar'
+  factory_tweeter?: string | null
   // Factory dash speaker position and its size (empty = none). Decides whether
   // a front stage with a dash driver - a wideband or a three-way midrange - can
   // be offered (vehicleDashClass).
@@ -167,7 +169,7 @@ const VEHICLE_FIELDS = [
   'substage_lane', 'substage_width_in', 'substage_depth_in', 'substage_height_in', 'substage_pockets', 'cab_format',
   'dash', 'sail', 'truck_rear_floor_ib_option',
   'head_unit_type', 'radio_opening', 'dash_kit_price', 'factory_hu_upgrade', 'carplay_boxes', 'no_door_woofer_location',
-  'rear_seat_fold', 'rear_seat_ski_pass',
+  'rear_seat_fold', 'rear_seat_ski_pass', 'factory_tweeter',
   'factory_audio_system', 'branded_system_name',
 ]
 
@@ -543,11 +545,16 @@ export async function fetchPackagesForVehicle(
     const need = DASH_WIDEBAND_MIN_IN[wb]
     return need != null && dashOpeningIn(vehicle.dash) >= need
   }
+  // A budget version puts the tweeters in a factory location, never on posts, so a
+  // car needs one; the dash wideband's tweeter goes in its own dash spot (Brett, 2026-11-29).
+  const tweeterOk = (v: VariantRow) =>
+    v.tweeter_mount !== 'factory' || (vehicle.vehicle_category !== 'truck' && (v.front_stage === 'wideband-dash' || !!vehicle.factory_tweeter))
   if (vehicle.vehicle_category === 'truck') {
     // a truck lists only the variants its sub space can take
     return cat.variants
       .filter(doorOk)
       .filter(dashOk)
+      .filter(tweeterOk)
       .filter((v) => installOptions(cat, v, vehicle).length > 0)
       .map((v) => variantSummary(v, cat, vehicle))
       .filter((p) => !filters.topology || p.topology === filters.topology)
@@ -562,6 +569,7 @@ export async function fetchPackagesForVehicle(
   return cat.variants
     .filter(doorOk)
     .filter(dashOk)
+    .filter(tweeterOk)
     .filter((v) => {
       const need = v.sealed_box_min_ft3 == null ? null : Number(v.sealed_box_min_ft3)
       const boxed = v.bass_installation === 'sealed' || v.bass_installation === 'ported'
@@ -588,6 +596,8 @@ const DASH_WIDEBAND_MIN_IN: Record<string, number> = {
   'faitalpro-3fe25-4': 3,
   'faitalpro-3fe22': 3.5,
   'karma-inspire-2': 2.5,
+  // the budget wideband: 68 mm square (Brett, 2026-11-29)
+  'prv-audio-2mr50-ndy': 2.75,
 }
 
 /** A car's factory dash opening in inches from `vehicles.dash` ('3.5', '4x6',
@@ -608,6 +618,10 @@ type VariantRow = {
   sealed_box_ideal_ft3: number | string | null
   sort: number | null
   dsp: string | null
+  // this variant's own base install price, over the system's (the budget versions)
+  install_price?: number | string | null
+  // 'factory': tweeters go only in a factory location, no posts (the budget install)
+  tweeter_mount?: string | null
 }
 
 export type VariantPart = {
@@ -890,11 +904,17 @@ function installOptions(cat: VariantCatalog, v: VariantRow, vehicle: SeatFacts |
   return out
 }
 
+/** The base install price: the variant's own (the budget versions), else its system's. */
+function baseInstall(cat: VariantCatalog, v: VariantRow): number | undefined {
+  if (v.install_price != null) return Number(v.install_price)
+  return v.system == null ? undefined : cat.installPrice.get(v.system)
+}
+
 /** Parts + the system's flat base install + the cheapest sub stage installation
  * the car can take. Null when any of the three is missing. */
 function variantInstalled(cat: VariantCatalog, v: VariantRow, vehicle: SeatFacts | null): number | null {
   const parts = variantPartsTotal(cat, v.id)
-  const base = v.system == null ? undefined : cat.installPrice.get(v.system)
+  const base = baseInstall(cat, v)
   const options = installOptions(cat, v, vehicle)
   if (parts == null || base == null || !options.length) return null
   return Math.round((parts + base + Math.min(...options.map((o) => o.price))) * 100) / 100
@@ -966,8 +986,9 @@ export type PackageDetail = PackageSummary & {
   price_breakdown: PackageBreakdown | null
   // the variant's own parts list (system_variant_parts)
   parts?: VariantPart[]
-  // the system's flat base install price (systems.install_price)
+  // the variant's own base install price, else its system's (systems.install_price)
   install_price?: number | null
+  tweeter_mount?: string | null
 }
 
 /** One variant as a package detail. `sku` is the variant's id. */
@@ -980,7 +1001,8 @@ export async function fetchPackageBySku(sku: string): Promise<PackageDetail | nu
   const sub = parts.find((p) => p.role === 'subwoofer')
   return {
     ...variantSummary(v, cat, null),
-    install_price: v.system == null ? null : cat.installPrice.get(v.system) ?? null,
+    install_price: baseInstall(cat, v) ?? null,
+    tweeter_mount: v.tweeter_mount ?? null,
     sub_id: sub?.part_slug ?? null,
     sub_count: sub?.quantity ?? null,
     sub_enclosure_id: null,
@@ -1022,7 +1044,9 @@ export async function fetchSystemChoices(sku: string, vehicle: Vehicle | null): 
   const allowed = vehicle ? new Set((await fetchPackagesForVehicle(vehicle)).map((p) => p.sku)) : null
   const slugs = (id: number, roles: string[]) =>
     variantParts(cat, id).filter((p) => roles.includes(p.role)).map((p) => `${p.part_slug}x${p.quantity || 1}`).join('+')
-  const frontKey = (id: number) => slugs(id, ['midbass', 'midrange', 'wideband', 'tweeter'])
+  // post and dash widebands are different front stages even with the same speakers
+  const stage = new Map(cat.variants.map((v) => [v.id, v.front_stage ?? '']))
+  const frontKey = (id: number) => `${stage.get(id) ?? ''}|${slugs(id, ['midbass', 'midrange', 'wideband', 'tweeter'])}`
   // the front subs are their own choice, so every other choice keeps the ones picked
   const frontSubKey = (id: number) => slugs(id, ['front_sub'])
   const bassKey = (v: VariantRow) => `${v.bass_installation ?? 'sealed'}|${slugs(v.id, ['subwoofer'])}`
@@ -1181,7 +1205,16 @@ const hasSpot = (v: string | null | undefined) => v != null && v !== '' && v.toL
  * used are a sail panel or a dash location firing into the windshield (an
  * A-pillar location would mean flush mounting far off axis, so those cars get
  * the post). Custom A-pillars are offered at their own price. */
-export async function fetchTweeterOptions(vehicle: Pick<Vehicle, 'sail' | 'dash'> | null): Promise<TweeterOption[]> {
+export async function fetchTweeterOptions(
+  vehicle: Pick<Vehicle, 'sail' | 'dash' | 'factory_tweeter'> | null,
+  mount: string | null = null,
+): Promise<TweeterOption[]> {
+  // the budget install: the factory location and nothing else
+  if (mount === 'factory') {
+    const where: Record<string, string> = { sail: 'Sail panel', dash: 'Dash', 'a-pillar': 'A-pillar' }
+    const spot = where[vehicle?.factory_tweeter ?? '']
+    return [{ slug: 'factory-location', title: spot ? `${spot} (factory location)` : 'Factory location', price: 0, included: true }]
+  }
   const rows = await getItems<InstallTypeRow>('install_types', {
     filter: { slug: { _in: ['post-mount', 'factory-location', 'custom-a-pillars'] } },
     fields: ['id', 'slug', 'title', 'price'],

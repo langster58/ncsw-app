@@ -240,7 +240,7 @@ export default function PackageDetailScreen() {
         const opts = await fetchInstallOptions(sku, v).catch(() => [] as InstallOption[])
         if (!live) return
         setOptions(opts); setChosen(opts[0]?.slug ?? '')
-        const tw = await fetchTweeterOptions(v).catch(() => [] as TweeterOption[])
+        const tw = await fetchTweeterOptions(v, p.tweeter_mount ?? null).catch(() => [] as TweeterOption[])
         if (!live) return
         setTweeterOpts(tw); setTweeterChosen(tw[0]?.slug ?? '')
         const ch = await fetchSystemChoices(sku, v).catch(() => ({ front: [], frontSub: [], bass: [], dsp: [] }))
