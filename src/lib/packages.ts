@@ -1032,6 +1032,17 @@ export async function fetchSystemChoices(sku: string, vehicle: Vehicle | null): 
   const front = siblings
     .filter((v) => bassKey(v) === bassKey(cur))
     .map((v) => pick(v, `${names(v.id, ['midbass', 'midrange', 'wideband', 'tweeter'])}${MOUNT_NOTE[v.front_stage ?? ''] ?? ''}`))
+  // A front stage sold only with its own bass (the GRS doors with one GRS 12) shares
+  // no bass with the others, so it is offered with its cheapest one, named in the label.
+  const curBass = new Set(siblings.filter((v) => frontKey(v.id) === frontKey(cur.id)).map(bassKey))
+  const bassLabel = (v: VariantRow) => `${names(v.id, ['subwoofer'])}, ${v.bass_installation === 'infinite-baffle' ? 'infinite baffle' : v.bass_installation === 'ported' ? 'ported' : 'sealed'}`
+  for (const fk of new Set(siblings.map((v) => frontKey(v.id)))) {
+    const group = siblings.filter((v) => frontKey(v.id) === fk)
+    if (group.some((v) => curBass.has(bassKey(v)))) continue
+    const cost = (v: VariantRow) => Number((vehicle ? variantInstalled(cat, v, vehicle) : variantPartsTotal(cat, v.id)) ?? Infinity)
+    const v = group.reduce((a, b) => (cost(b) < cost(a) ? b : a))
+    front.push(pick(v, `${names(v.id, ['midbass', 'midrange', 'wideband', 'tweeter'])}${MOUNT_NOTE[v.front_stage ?? ''] ?? ''} (with ${bassLabel(v)})`))
+  }
   const bass = siblings
     .filter((v) => frontKey(v.id) === frontKey(cur.id))
     .map((v) => pick(v, `${names(v.id, ['subwoofer'])}, ${v.bass_installation === 'infinite-baffle' ? 'infinite baffle' : v.bass_installation === 'ported' ? 'ported' : 'sealed'}`))
