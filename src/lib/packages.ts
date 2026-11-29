@@ -680,6 +680,10 @@ const partKey = (collection: string, slug: string) => `${collection}/${slug}`
 
 let variantCatalog: Promise<VariantCatalog> | null = null
 
+/** One retry, then the error stands: a request that failed is never read as "none
+ * exist", which would tell a customer a system is not offered in their car. */
+const twice = <T,>(get: () => Promise<T>): Promise<T> => get().catch(() => get())
+
 /** Every variant, its parts, and the catalog row behind each part. Small
  * (tens of variants), so it is read once per page load and reused. */
 function loadVariantCatalog(): Promise<VariantCatalog> {
@@ -689,20 +693,20 @@ function loadVariantCatalog(): Promise<VariantCatalog> {
         // every variant and part: a cap here silently drops systems once the catalog grows
         getItems<VariantRow>('system_variants', { sort: ['sort', 'id'], limit: -1 }),
         getItems<VariantPart>('system_variant_parts', { limit: -1 }),
-        getItems<{ id: number; install_price: number | string | null }>('systems', { limit: 100 }).catch(() => []),
-        getItems<InstallTypeRow>('install_types', {
+        twice(() => getItems<{ id: number; install_price: number | string | null }>('systems', { limit: 100 })),
+        twice(() => getItems<InstallTypeRow>('install_types', {
           filter: { slug: { _in: INSTALLATIONS } },
           fields: ['id', 'slug', 'title', 'bass_installation', 'sort', 'price', 'takes_box_options'],
           limit: 30,
-        }).catch(() => []),
+        })),
       ])
-      const boxOptions = await getItems<BoxOption>('box_options', { sort: ['kind', 'sort'], limit: 50 }).catch(() => [] as BoxOption[])
+      const boxOptions = await twice(() => getItems<BoxOption>('box_options', { sort: ['kind', 'sort'], limit: 50 }))
       const enclosures = installTypes.length
-        ? await getItems<EnclosurePriceRow>('sub_enclosures', {
+        ? await twice(() => getItems<EnclosurePriceRow>('sub_enclosures', {
             filter: { install_type: { _in: installTypes.map((i) => i.id) } },
             fields: ['install_type', 'size', 'driver_count', 'price', 'volume_cuft', 'fits_subwoofers'],
             limit: 500,
-          }).catch(() => [])
+          }))
         : []
       const installPrice = new Map<number, number>()
       for (const s of systems) if (s.install_price != null) installPrice.set(s.id, Number(s.install_price))
@@ -719,12 +723,8 @@ function loadVariantCatalog(): Promise<VariantCatalog> {
       const rows = new Map<string, PartRow>()
       await Promise.all(
         Array.from(slugs.entries()).map(async ([collection, set]) => {
-          try {
-            const found = await getItems<PartRow>(collection, { filter: { slug: { _in: Array.from(set) } }, limit: 500 })
-            for (const r of found) rows.set(partKey(collection, r.slug), r)
-          } catch {
-            // a parts collection the public role cannot read: its lines stay unpriced
-          }
+          const found = await twice(() => getItems<PartRow>(collection, { filter: { slug: { _in: Array.from(set) } }, limit: 500 }))
+          for (const r of found) rows.set(partKey(collection, r.slug), r)
         }),
       )
       return { variants, parts: byVariant, rows, installPrice, installTypes, boxOptions, enclosures }
