@@ -98,6 +98,8 @@ export type Vehicle = {
   // True when NCSW does not install a substage in this vehicle at all; the
   // page shows `substage_not_offered_reason` instead of a package list.
   substage_not_offered?: boolean | null
+  // the front-sub systems are not offered in this vehicle
+  front_subs_not_offered?: boolean | null
   substage_not_offered_reason?: string | null
   // Trucks only. `substage_topologies` lists the enclosure types the truck
   // takes; the four figures below are what lanefit.py judged the cut-the-body
@@ -165,7 +167,7 @@ const VEHICLE_FIELDS = [
   'vehicle_category', 'segment', 'cab_type', 'cab_type_name',
   'luggage_volume_cuft', 'acoustic_volume_cuft',
   'boot_width_in', 'boot_height_in', 'boot_depth_in',
-  'substage_not_offered', 'substage_not_offered_reason',
+  'substage_not_offered', 'substage_not_offered_reason', 'front_subs_not_offered',
   'substage_blowthrough_option', 'substage_ib_bed_option',
   'truck_wall_width_in', 'truck_wall_height_in', 'truck_ib_wall_depth_in', 'truck_floor_ib_height_in',
   'substage_lane', 'substage_width_in', 'substage_depth_in', 'substage_height_in', 'rear_seat_lift_in', 'substage_pockets', 'cab_format',
@@ -551,11 +553,12 @@ export async function fetchPackagesForVehicle(
   // car needs one; the dash wideband's tweeter goes in its own dash spot (Brett, 2026-11-29).
   const tweeterOk = (v: VariantRow) =>
     v.tweeter_mount !== 'factory' || v.front_stage === 'wideband-dash' || !!vehicle.factory_tweeter
+  // Body types marked as not getting front subs: regular and extended cabs,
+  // two-seaters, the smallest hatchbacks (Brett, 2026-11-29).
+  const frontSubOk = (v: VariantRow) =>
+    !vehicle.front_subs_not_offered || !(cat.parts.get(v.id) ?? []).some((p) => p.role === 'front_sub')
   if (vehicle.vehicle_category === 'truck') {
-    // a truck lists only the variants its sub space can take; front subs under the
-    // seats are no use in a regular cab (Brett, 2026-11-29)
-    const frontSubOk = (v: VariantRow) =>
-      vehicle.cab_type !== 'regular_cab' || !(cat.parts.get(v.id) ?? []).some((p) => p.role === 'front_sub')
+    // a truck lists only the variants its sub space can take
     return cat.variants
       .filter(doorOk)
       .filter(frontSubOk)
@@ -576,6 +579,7 @@ export async function fetchPackagesForVehicle(
     .filter(doorOk)
     .filter(dashOk)
     .filter(tweeterOk)
+    .filter(frontSubOk)
     .filter((v) => {
       const need = v.sealed_box_min_ft3 == null ? null : Number(v.sealed_box_min_ft3)
       const boxed = v.bass_installation === 'sealed' || v.bass_installation === 'ported'
