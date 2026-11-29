@@ -548,7 +548,7 @@ export async function fetchPackagesForVehicle(
   // A budget version puts the tweeters in a factory location, never on posts, so a
   // car needs one; the dash wideband's tweeter goes in its own dash spot (Brett, 2026-11-29).
   const tweeterOk = (v: VariantRow) =>
-    v.tweeter_mount !== 'factory' || (vehicle.vehicle_category !== 'truck' && (v.front_stage === 'wideband-dash' || !!vehicle.factory_tweeter))
+    v.tweeter_mount !== 'factory' || v.front_stage === 'wideband-dash' || !!vehicle.factory_tweeter
   if (vehicle.vehicle_category === 'truck') {
     // a truck lists only the variants its sub space can take
     return cat.variants
