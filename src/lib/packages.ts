@@ -120,6 +120,8 @@ export type Vehicle = {
   substage_width_in?: number | null
   substage_depth_in?: number | null
   substage_height_in?: number | null
+  // how much of substage_height_in is the seat lift
+  rear_seat_lift_in?: number | null
   substage_pockets?: number | null
   cab_format?: string | null
   // Floor infinite baffle under the lifted rear seat, motor in the cab: offered
@@ -166,7 +168,7 @@ const VEHICLE_FIELDS = [
   'substage_not_offered', 'substage_not_offered_reason',
   'substage_blowthrough_option', 'substage_ib_bed_option',
   'truck_wall_width_in', 'truck_wall_height_in', 'truck_ib_wall_depth_in', 'truck_floor_ib_height_in',
-  'substage_lane', 'substage_width_in', 'substage_depth_in', 'substage_height_in', 'substage_pockets', 'cab_format',
+  'substage_lane', 'substage_width_in', 'substage_depth_in', 'substage_height_in', 'rear_seat_lift_in', 'substage_pockets', 'cab_format',
   'dash', 'sail', 'truck_rear_floor_ib_option',
   'head_unit_type', 'radio_opening', 'dash_kit_price', 'factory_hu_upgrade', 'carplay_boxes', 'no_door_woofer_location',
   'rear_seat_fold', 'rear_seat_ski_pass', 'factory_tweeter',
@@ -669,7 +671,7 @@ type VariantCatalog = {
 const INSTALLATIONS = [
   'prefab-sealed', 'prefab-ported', 'fabricated-ported', 'fabricated-sealed', 'integrated', 'stealth', 'baffle-sealed',
   'sealed-pass-through', 'sealed-rear-deck', 'trunk-ib', 'fabricated-ib', 'true-ib-manifold',
-  'quarter-panel-ib', 'underseat', 'blow-through', 'truck-wall-ib-cab', 'truck-wall-ib-bed', 'truck-floor-ib',
+  'quarter-panel-ib', 'underseat', 'underseat-ported', 'truck-seat-lift', 'blow-through', 'truck-wall-ib-cab', 'truck-wall-ib-bed', 'truck-floor-ib',
 ]
 
 const partKey = (collection: string, slug: string) => `${collection}/${slug}`
@@ -763,7 +765,7 @@ const BASS_ALIGNMENT: Record<string, string> = { 'infinite-baffle': 'true_ib' }
 export type InstallOption = { slug: string; title: string; price: number; takesBoxOptions: boolean; largeBox?: boolean }
 
 type SeatFacts = Pick<Vehicle, 'vehicle_category' | 'body_style' | 'rear_seat_fold' | 'rear_seat_ski_pass'> &
-  Partial<Pick<Vehicle, 'substage_lane' | 'substage_width_in' | 'substage_depth_in' | 'substage_height_in' | 'substage_pockets' |
+  Partial<Pick<Vehicle, 'substage_lane' | 'substage_width_in' | 'substage_depth_in' | 'substage_height_in' | 'rear_seat_lift_in' | 'substage_pockets' |
     'substage_blowthrough_option' | 'substage_ib_bed_option' | 'truck_wall_width_in' | 'truck_wall_height_in' |
     'truck_ib_wall_depth_in' | 'truck_floor_ib_height_in'>>
 
@@ -819,7 +821,11 @@ function installSlugsFor(vehicle: SeatFacts | null, bass: string | null): string
   // Ported: the ported box Brett builds, or "prefab ported": a ready-made sealed box of known volume that
   // NCSW ports to its own design, offered only to the subs that design is for (sub_enclosures.fits_subwoofers).
   // Store-bought ported boxes are never offered (Brett 2026-11-28). Any car or SUV with room (not trucks yet).
-  if (bass === 'ported') return vehicle?.vehicle_category === 'truck' ? [] : ['prefab-ported', 'fabricated-ported']
+  // Trucks: the made-to-measure ported box under the rear seat, only for the subs it is designed for (2026-11-29).
+  if (bass === 'ported') {
+    if (vehicle?.vehicle_category !== 'truck') return ['prefab-ported', 'fabricated-ported']
+    return vehicle.substage_lane === 'under-seat-lifted' ? ['underseat-ported'] : []
+  }
   if (vehicle?.vehicle_category === 'truck') {
     const out: string[] = []
     if (bass === 'infinite-baffle') {
@@ -868,10 +874,14 @@ function installOptions(cat: VariantCatalog, v: VariantRow, vehicle: SeatFacts |
   for (const slug of installSlugsFor(vehicle, v.bass_installation)) {
     const it = cat.installTypes.find((i) => i.slug === slug)
     if (!it || (it.bass_installation ?? 'sealed') !== (v.bass_installation ?? 'sealed')) continue
-    if (slug === 'underseat' && vehicle) {
+    let lift = 0
+    if ((slug === 'underseat' || slug === 'underseat-ported') && vehicle) {
       const depth = subRow?.mounting_depth_in == null ? null : Number(subRow.mounting_depth_in)
       const minFt3 = v.sealed_box_min_ft3 == null ? null : Number(v.sealed_box_min_ft3)
       if (!underseatFits(vehicle, Number(size), count, depth, minFt3)) continue
+      // the stored height has the seat lifted; a box that does not fit without it needs the lift (Brett, 2026-11-29)
+      const unlifted = { ...vehicle, substage_height_in: Number(vehicle.substage_height_in) - Number(vehicle.rear_seat_lift_in ?? 0) }
+      if (!underseatFits(unlifted, Number(size), count, depth, minFt3)) lift = Number(cat.installTypes.find((i) => i.slug === 'truck-seat-lift')?.price ?? 0)
     }
     if (vehicle && (slug === 'truck-wall-ib-cab' || slug === 'truck-wall-ib-bed' || slug === 'truck-floor-ib')) {
       const depth = subRow?.mounting_depth_in == null ? null : Number(subRow.mounting_depth_in)
@@ -882,13 +892,13 @@ function installOptions(cat: VariantCatalog, v: VariantRow, vehicle: SeatFacts |
     }
     // the manifold always carries two drivers
     if (slug === 'true-ib-manifold' && count !== 2) continue
-    const title = it.title ?? slug
+    const title = `${it.title ?? slug}${lift ? ', seat lifted' : ''}`
     const takesBoxOptions = !!it.takes_box_options
     // a flat price is the same whatever the sub size; otherwise (the prefab box)
     // the price is the matching box's own
     if (it.price != null) {
       const large = takesBoxOptions && largeBox
-      out.push({ slug, title, price: Number(it.price) + (large ? LARGE_BOX_BASE_EXTRA : 0), takesBoxOptions, largeBox: large })
+      out.push({ slug, title, price: Number(it.price) + lift + (large ? LARGE_BOX_BASE_EXTRA : 0), takesBoxOptions, largeBox: large })
       continue
     }
     // a ready-made box must hold at least the sub stage's smallest proper box
@@ -899,7 +909,7 @@ function installOptions(cat: VariantCatalog, v: VariantRow, vehicle: SeatFacts |
       .filter((e) => it.bass_installation !== 'ported' ||
         (e.fits_subwoofers ?? '').split(',').map((x) => x.trim()).includes(sub.part_slug))
       .map((e) => Number(e.price))
-    if (prices.length) out.push({ slug, title, price: Math.min(...prices), takesBoxOptions })
+    if (prices.length) out.push({ slug, title, price: Math.min(...prices) + lift, takesBoxOptions })
   }
   return out
 }
