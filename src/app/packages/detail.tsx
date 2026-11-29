@@ -10,6 +10,7 @@ import {
   FilterChipGroup,
   Heading,
   Lead,
+  Link,
   FullWidthCopyContext,
   Metaline,
   PriceSummary,
@@ -48,6 +49,8 @@ import {
   fetchSystemFit,
   fetchPackageComponents,
   fetchVehicleById,
+  fetchAudioOptions,
+  fetchPackagesForVehicle,
   type InstallationRow,
   type PackageDetail,
   type ResolvedComponent,
@@ -186,11 +189,11 @@ export default function PackageDetailScreen() {
   const [choices, setChoices] = useState<{ front: SystemChoice[]; frontSub: SystemChoice[]; bass: SystemChoice[]; dsp: (SystemChoice & { dsp: string | null })[] }>({ front: [], frontSub: [], bass: [], dsp: [] })
   const [huOpts, setHuOpts] = useState<HeadUnitOption[]>([])
   const [hu, setHu] = useState(typeof params.hu === 'string' ? params.hu : 'factory')
-  const [adapter, setAdapter] = useState(typeof params.ad === 'string' ? params.ad : PHONE_ADAPTERS[0])
+  const [adapter, setAdapter] = useState(typeof params.ad === 'string' && PHONE_ADAPTERS.includes(params.ad) ? params.ad : PHONE_ADAPTERS[0])
   const [dspRows, setDspRows] = useState<DspRow[]>([])
   const [accPrices, setAccPrices] = useState<Record<string, { name: string; price: number }>>({})
   const [sysFit, setSysFit] = useState<SystemFit | null>(null)
-  const [state, setState] = useState<'loading' | 'ready' | 'missing' | 'error'>('loading')
+  const [state, setState] = useState<'loading' | 'ready' | 'missing' | 'nocar' | 'question' | 'notoffered' | 'error'>('loading')
 
   // Navigating from one package to another restarts the load. Adjusted during
   // render rather than set inside the effect, so the previous package's content
@@ -210,14 +213,35 @@ export default function PackageDetailScreen() {
     let live = true
     Promise.all([
       fetchPackageBySku(sku),
-      vid ? fetchVehicleById(vid) : Promise.resolve(null),
+      // only a whole number can be a car; anything else in the address is no car
+      /^\d{1,9}$/.test(vid) ? fetchVehicleById(vid) : Promise.resolve(null),
       fetchInstallationRows().catch(() => []),
-      sys ? fetchSystemFit(sys).catch(() => null) : Promise.resolve(null),
     ])
-      .then(async ([found, v0, inst, fit]) => {
+      .then(async ([found, v0, inst]) => {
         if (!live) return
+        setPkg(null); setVehicle(v0)
         const v = v0 && seat && v0.rear_seat_fold === 'varies' ? { ...v0, rear_seat_fold: seat } : v0
+        // The address alone decides nothing (Brett, 2026-11-29): the page shows a
+        // system and its price only when the packages page would offer it to this
+        // car, with the same questions answered.
         if (!found) { setState('missing'); return }
+        if (!v) { setState('nocar'); return }
+        if (v.substage_not_offered) { setState('notoffered'); return }
+        const audio = await fetchAudioOptions(String(v.vehicle_id))
+        if (!live) return
+        let fit: SystemFit | null
+        if (audio.length > 1) fit = audio.find((o) => o.fit?.id && o.fit.id === sys)?.fit ?? null
+        else if (audio.length === 1) fit = audio[0].fit
+        else {
+          const only = v.factory_audio_system && !(v.branded_system_name ?? '').includes('|') ? v.factory_audio_system : ''
+          fit = only ? await fetchSystemFit(only).catch(() => null) : null
+          if (!live) return
+        }
+        const seatOpen = v.vehicle_category === 'trunk' && v.body_style !== 'Convertible' && v.rear_seat_fold === 'varies'
+        if ((audio.length > 1 && !fit) || seatOpen) { setState('question'); return }
+        const offered = await fetchPackagesForVehicle(v)
+        if (!live) return
+        if (!offered.some((o) => o.sku === sku && o.price_installed != null)) { setState('notoffered'); return }
         // A build takes the DSP its car's factory system needs (dspForSystem);
         // the price moves by the difference.
         let p = found
@@ -254,9 +278,10 @@ export default function PackageDetailScreen() {
         setHuOpts(hus); setDspRows(dr); setSysFit(fit)
         // No head unit chosen yet: start on the factory radio, unless this
         // variant's DSP cannot take the factory signal; then start on the phone.
-        if (typeof params.hu !== 'string') {
-          const d = dr.find((x) => x.slug === p.dsp_id)
-          const fr = factoryFullRange(v, fit)
+        const d = dr.find((x) => x.slug === p.dsp_id)
+        const fr = factoryFullRange(v, fit)
+        const asked = hus.find((h) => h.slug === params.hu)
+        if (!asked || (d && !dspWorksWith(d, asked.kind, fr, fit?.has_sub ?? null))) {
           setHu(d && !dspWorksWith(d, 'factory', fr, fit?.has_sub ?? null) && dspWorksWith(d, 'phone', fr) ? 'phone' : 'factory')
         }
         const remotes = dr.map((d) => d.remote).filter((r): r is string => !!r)
@@ -449,12 +474,29 @@ export default function PackageDetailScreen() {
             <Container>
               <View style={{ paddingVertical: 80, gap: 10 }}>
                 <Heading level="h3">
-                  {state === 'error' ? 'The catalog could not be reached.' : 'That package is not in the current catalog.'}
+                  {state === 'error' ? 'The catalog could not be reached.'
+                    : state === 'nocar' ? 'Pick your car to see its systems.'
+                    : state === 'question' ? `Tell us a little more about your ${vehicleName}.`
+                    : state === 'notoffered' ? `This system isn’t offered in the ${vehicleName}.`
+                    : 'That package is not in the current catalog.'}
                 </Heading>
                 <Text style={{ fontFamily: fonts.body, fontSize: smallSize, color: colors.gray, maxWidth: 560 } as any}>
+                  {state === 'notoffered' && vehicle?.substage_not_offered_reason ? vehicle.substage_not_offered_reason
+                    : state === 'nocar' ? 'Every system is designed and priced for a particular car.'
+                    : state === 'question' ? 'Choose it on the packages page and answer the questions there, and we will show the systems that fit it.'
+                    : state === 'notoffered' ? 'The packages page shows the systems that are.'
+                    : (<>
                   The offering is curated continuously; a package can be superseded between visits. Pick your
                   vehicle on the packages page to see the systems currently engineered for it.
+                  </>)}
                 </Text>
+                {state === 'error' ? null : (
+                  <Link variant="text" href={(vehicle
+                    ? `/packages?year=${encodeURIComponent(String(vehicle.year))}&make=${encodeURIComponent(vehicle.make)}&model=${encodeURIComponent(vehicle.model)}`
+                    : '/packages') as any}>
+                    {vehicle ? `Systems for the ${vehicleName}` : 'Pick your car'}
+                  </Link>
+                )}
               </View>
             </Container>
           ) : (
