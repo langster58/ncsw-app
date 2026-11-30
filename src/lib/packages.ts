@@ -646,7 +646,15 @@ type InstallTypeRow = { id: string; slug: string; title: string | null; bass_ins
 
 /** A material or finish choice for a box Brett builds (box_options). */
 export type BoxOption = { id: number; kind: 'material' | 'finish' | string; label: string; add_price: number | string; add_price_large?: number | string | null; sort: number | null }
-type EnclosurePriceRow = { install_type: string | null; size: string | null; driver_count: number | null; price: number | string | null; volume_cuft: number | string | null; fits_subwoofers?: string | null }
+/** One enclosure solution and its one price (its materials included). `fit` says how we
+ * know it goes in a car: 'measured' (its place is measured in this car) or 'listed' (the
+ * maker built it for particular vehicles, one enclosure_fits line each). */
+type EnclosureRow = {
+  slug: string; name: string | null; alignment: string | null; price: number | string | null; place: string | null; fit: string | null
+  subwoofers: string[] | null; driver_size: string | null; driver_count: number | null; volume_ft3: number | string | null
+  body_types: string[] | null; takes_box_options: boolean | null
+}
+type EnclosureFit = { enclosure: string; make: string; model: string; series: string | null; body_type: string; year_from: number; year_to: number }
 
 /** A sealed or ported sub stage needing this much box or more gets the big built box (two 18s,
  * a ported 18 and the like): $20 more base and the box_options add_price_large add-ons
@@ -665,20 +673,11 @@ type VariantCatalog = {
   parts: Map<number, VariantPart[]>
   rows: Map<string, PartRow>
   installPrice: Map<number, number>
-  installTypes: InstallTypeRow[]
+  seatLift: number
   boxOptions: BoxOption[]
-  enclosures: EnclosurePriceRow[]
+  enclosures: EnclosureRow[]
+  fits: EnclosureFit[]
 }
-
-// The installations a sub stage can be sold in (each package lists its own; bassPlaces decides which
-// a given vehicle takes). The prefab sealed box is priced at what the box costs
-// to buy; fitting it is part of the base install.
-const INSTALLATIONS = [
-  'prefab-sealed', 'prefab-ported', 'fabricated-ported', 'fabricated-sealed', 'integrated', 'stealth', 'baffle-sealed',
-  'sealed-pass-through', 'sealed-rear-deck', 'trunk-ib', 'fabricated-ib', 'true-ib-manifold',
-  'quarter-panel-ib', 'underseat', 'underseat-ported', 'truck-seat-lift', 'truck-wall-ib-cab', 'truck-wall-ib-bed', 'truck-floor-ib',
-  'behind-seat', 'behind-seat-ported', 'truck-rear-floor-ib',
-]
 
 const partKey = (collection: string, slug: string) => `${collection}/${slug}`
 
@@ -718,27 +717,19 @@ function withDsps(packages: PackageRow[], rows: PackagePartRow[], remotes: Map<s
 function loadVariantCatalog(): Promise<VariantCatalog> {
   if (!variantCatalog) {
     variantCatalog = (async () => {
-      const [packageRows, packageParts, dsps, systems, installTypes] = await Promise.all([
+      const [packageRows, packageParts, dsps, systems, enclosures, fits, lifts] = await Promise.all([
         // every variant and part: a cap here silently drops systems once the catalog grows
         twice(() => getItems<PackageRow>('packages', { sort: ['id'], limit: -1 })),
         twice(() => getItems<PackagePartRow>('package_parts', { sort: ['id'], limit: -1 })),
         twice(() => getItems<{ slug: string; remote: string | null }>('dsp_processors', { fields: ['slug', 'remote'], limit: 50 })),
         twice(() => getItems<{ id: number; install_price: number | string | null }>('systems', { limit: 100 })),
-        twice(() => getItems<InstallTypeRow>('install_types', {
-          filter: { slug: { _in: INSTALLATIONS } },
-          fields: ['id', 'slug', 'title', 'bass_installation', 'sort', 'price', 'takes_box_options'],
-          limit: 30,
-        })),
+        twice(() => getItems<EnclosureRow>('enclosures', { limit: -1 })),
+        twice(() => getItems<EnclosureFit>('enclosure_fits', { limit: -1 })),
+        twice(() => getItems<InstallTypeRow>('install_types', { filter: { slug: { _eq: 'truck-seat-lift' } }, fields: ['id', 'slug', 'price'], limit: 1 })),
       ])
       const { variants, parts } = withDsps(packageRows, packageParts, new Map(dsps.map((d) => [d.slug, d.remote])))
       const boxOptions = await twice(() => getItems<BoxOption>('box_options', { sort: ['kind', 'sort'], limit: 50 }))
-      const enclosures = installTypes.length
-        ? await twice(() => getItems<EnclosurePriceRow>('sub_enclosures', {
-            filter: { install_type: { _in: installTypes.map((i) => i.id) } },
-            fields: ['install_type', 'size', 'driver_count', 'price', 'volume_cuft', 'fits_subwoofers'],
-            limit: 500,
-          }))
-        : []
+      const seatLift = Number(lifts[0]?.price ?? 0)
       const installPrice = new Map<number, number>()
       for (const s of systems) if (s.install_price != null) installPrice.set(s.id, Number(s.install_price))
       const byVariant = new Map<number, VariantPart[]>()
@@ -758,7 +749,7 @@ function loadVariantCatalog(): Promise<VariantCatalog> {
           for (const r of found) rows.set(partKey(collection, r.slug), r)
         }),
       )
-      return { variants, parts: byVariant, rows, installPrice, installTypes, boxOptions, enclosures }
+      return { variants, parts: byVariant, rows, installPrice, seatLift, boxOptions, enclosures, fits }
     })()
     variantCatalog.catch(() => { variantCatalog = null })
   }
@@ -800,7 +791,8 @@ export type InstallOption = { slug: string; title: string; price: number; takesB
 type SeatFacts = Pick<Vehicle, 'vehicle_category' | 'body_style' | 'rear_seat_fold' | 'rear_seat_ski_pass'> &
   Partial<Pick<Vehicle, 'substage_lane' | 'substage_width_in' | 'substage_depth_in' | 'substage_height_in' | 'rear_seat_lift_in' | 'substage_pockets' |
     'substage_blowthrough_option' | 'substage_ib_bed_option' | 'truck_wall_width_in' | 'truck_wall_height_in' |
-    'truck_ib_wall_depth_in' | 'truck_floor_ib_height_in'>>
+    'truck_ib_wall_depth_in' | 'truck_floor_ib_height_in' |
+    'make' | 'model' | 'series' | 'year' | 'body_type' | 'boot_width_in' | 'boot_height_in' | 'boot_depth_in'>>
 
 /** Do `count` drivers of `size` in fit side by side on a steel plate on the
  * cab's back wall? Motor in the cab also needs the wall depth (room between the
@@ -916,6 +908,36 @@ function bassPlaces(v: VariantRow, vehicle: SeatFacts | null, size: number, coun
 /** Smallest proper sealed box for one GRS SW-4HE 12. */
 const GRS_12_MIN_FT3 = 0.64
 
+/** Does this enclosure take this sub stage? A ready-made box has to be the right size
+ * and hold at least the stage's smallest proper box; one built for particular subs takes
+ * only those. A solution that names neither takes any stage of its alignment. */
+function enclosureTakes(e: EnclosureRow, alignment: string, sub: string, size: number, count: number, needFt3: number | null): boolean {
+  return e.alignment === alignment && e.price != null &&
+    (!e.subwoofers?.length || e.subwoofers.includes(sub)) &&
+    (e.driver_size == null || Number(e.driver_size) === size) && (e.driver_count == null || e.driver_count === count) &&
+    (needFt3 == null || e.volume_ft3 == null || Number(e.volume_ft3) >= needFt3)
+}
+
+const fitsVehicle = (f: EnclosureFit, v: SeatFacts) =>
+  f.make === v.make && f.model === v.model && (f.series == null || f.series === v.series) && f.body_type === v.body_type &&
+  v.year != null && v.year >= f.year_from && v.year <= f.year_to
+
+/** Two 18s need a big enough car in four places (Brett, 2026-11-29); anything smaller
+ * goes in all of them. A car whose cargo size is not on record is not ruled out. */
+function pairOf18sFits(place: string, v: SeatFacts, size: number, count: number, needFt3: number | null): boolean {
+  if (size < 18 || count < 2) return true
+  const frame = size + 0.8
+  const width = Number(v.boot_width_in) || null
+  if (place === 'stealth' || place === 'true-ib-manifold') return width == null || width >= count * frame
+  if (place === 'sealed-pass-through' || place === 'sealed-rear-deck') {
+    const dims = [v.boot_width_in, v.boot_height_in, v.boot_depth_in].map((d) => Number(d) || 0).sort((a, b) => b - a)
+    if (!dims[2]) return true
+    const ft3 = ((dims[0] - 1.5) * (dims[1] - 1.5) * (dims[2] - 1.5)) / 1728
+    return dims[0] >= count * frame && dims[1] >= frame && dims[2] >= 13 && (needFt3 == null || ft3 >= needFt3)
+  }
+  return true
+}
+
 function installOptions(cat: VariantCatalog, v: VariantRow, vehicle: SeatFacts | null): InstallOption[] {
   const sub = (cat.parts.get(v.id) ?? []).find((p) => p.role === 'subwoofer')
   if (!sub) return []
@@ -924,14 +946,14 @@ function installOptions(cat: VariantCatalog, v: VariantRow, vehicle: SeatFacts |
   if (size == null) return []
   const count = sub.quantity || 1
   // smallest proper sealed box for the whole sub stage (null for infinite baffle)
+  const alignment = v.bass_installation ?? 'sealed'
   const needFt3 = v.sealed_box_min_ft3 == null ? null : Number(v.sealed_box_min_ft3)
   const boxed = (v.bass_installation ?? 'sealed') === 'sealed' || v.bass_installation === 'ported'
   const largeBox = boxed && needFt3 != null && needFt3 >= LARGE_BOX_FT3
   const out: InstallOption[] = []
   const depthIn = subRow?.mounting_depth_in == null ? null : Number(subRow.mounting_depth_in)
   for (const slug of bassPlaces(v, vehicle, Number(size), count, depthIn)) {
-    const it = cat.installTypes.find((i) => i.slug === slug)
-    if (!it || (it.bass_installation ?? 'sealed') !== (v.bass_installation ?? 'sealed')) continue
+    if (vehicle && !pairOf18sFits(slug, vehicle, Number(size), count, needFt3)) continue
     let lift = 0
     if ((slug === 'underseat' || slug === 'underseat-ported') && vehicle) {
       const depth = subRow?.mounting_depth_in == null ? null : Number(subRow.mounting_depth_in)
@@ -939,7 +961,7 @@ function installOptions(cat: VariantCatalog, v: VariantRow, vehicle: SeatFacts |
       if (!underseatFits(vehicle, Number(size), count, depth, minFt3)) continue
       // the stored height has the seat lifted; a box that does not fit without it needs the lift (Brett, 2026-11-29)
       const unlifted = { ...vehicle, substage_height_in: Number(vehicle.substage_height_in) - Number(vehicle.rear_seat_lift_in ?? 0) }
-      if (!underseatFits(unlifted, Number(size), count, depth, minFt3)) lift = Number(cat.installTypes.find((i) => i.slug === 'truck-seat-lift')?.price ?? 0)
+      if (!underseatFits(unlifted, Number(size), count, depth, minFt3)) lift = cat.seatLift
     }
     if ((slug === 'behind-seat' || slug === 'behind-seat-ported') && vehicle) {
       const depth = subRow?.mounting_depth_in == null ? null : Number(subRow.mounting_depth_in)
@@ -948,7 +970,7 @@ function installOptions(cat: VariantCatalog, v: VariantRow, vehicle: SeatFacts |
     if (slug === 'truck-rear-floor-ib' && vehicle) {
       const depth = subRow?.mounting_depth_in == null ? null : Number(subRow.mounting_depth_in)
       if (!rearFloorFits(vehicle, Number(size), count, depth, false)) continue
-      if (!rearFloorFits(vehicle, Number(size), count, depth, true)) lift = Number(cat.installTypes.find((i) => i.slug === 'truck-seat-lift')?.price ?? 0)
+      if (!rearFloorFits(vehicle, Number(size), count, depth, true)) lift = cat.seatLift
     }
     if (vehicle && (slug === 'truck-wall-ib-cab' || slug === 'truck-wall-ib-bed' || slug === 'truck-floor-ib')) {
       const depth = subRow?.mounting_depth_in == null ? null : Number(subRow.mounting_depth_in)
@@ -960,25 +982,20 @@ function installOptions(cat: VariantCatalog, v: VariantRow, vehicle: SeatFacts |
     // the manifold always carries two drivers
     if (slug === 'true-ib-manifold' && count !== 2) continue
     const seatOut = vehicle?.substage_lane === 'jump-seats-deleted' || vehicle?.substage_lane === 'rear-seat-deleted'
-    const name = !seatOut ? it.title : slug === 'behind-seat' ? 'Box where the seat comes out' : slug === 'behind-seat-ported' ? 'Ported box where the seat comes out' : it.title
-    const title = `${name ?? slug}${lift ? ', seat lifted' : ''}`
-    const takesBoxOptions = !!it.takes_box_options
-    // a flat price is the same whatever the sub size; otherwise (the prefab box)
-    // the price is the matching box's own
-    if (it.price != null) {
+    for (const e of cat.enclosures) {
+      if (e.fit !== 'measured' || e.place !== slug || !enclosureTakes(e, alignment, sub.part_slug, Number(size), count, needFt3)) continue
+      if (vehicle?.body_type && !(e.body_types ?? []).includes(vehicle.body_type)) continue
+      const name = !seatOut ? e.name : slug === 'behind-seat' ? 'Box where the seat comes out' : slug === 'behind-seat-ported' ? 'Ported box where the seat comes out' : e.name
+      const takesBoxOptions = !!e.takes_box_options
       const large = takesBoxOptions && largeBox
-      out.push({ slug, title, price: Number(it.price) + lift + (large ? LARGE_BOX_BASE_EXTRA : 0), takesBoxOptions, largeBox: large })
-      continue
+      out.push({ slug, title: `${name ?? slug}${lift ? ', seat lifted' : ''}`, price: Number(e.price) + lift + (large ? LARGE_BOX_BASE_EXTRA : 0), takesBoxOptions, largeBox: large })
     }
-    // a ready-made box must hold at least the sub stage's smallest proper box
-    const prices = cat.enclosures
-      .filter((e) => e.install_type === it.id && Number(e.size) === Number(size) && Number(e.driver_count) === count && e.price != null)
-      .filter((e) => needFt3 == null || e.volume_cuft == null || Number(e.volume_cuft) >= needFt3)
-      // a ported box is designed for particular subs; offer it only to those
-      .filter((e) => it.bass_installation !== 'ported' ||
-        (e.fits_subwoofers ?? '').split(',').map((x) => x.trim()).includes(sub.part_slug))
-      .map((e) => Number(e.price))
-    if (prices.length) out.push({ slug, title, price: Math.min(...prices) + lift, takesBoxOptions })
+  }
+  // the boxes a maker built for this very vehicle
+  if (vehicle) for (const e of cat.enclosures) {
+    if (e.fit !== 'listed' || !enclosureTakes(e, alignment, sub.part_slug, Number(size), count, needFt3)) continue
+    if (cat.fits.some((f) => f.enclosure === e.slug && fitsVehicle(f, vehicle)))
+      out.push({ slug: e.slug, title: e.name ?? e.slug, price: Number(e.price), takesBoxOptions: false })
   }
   return out
 }
