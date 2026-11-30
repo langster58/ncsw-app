@@ -1527,7 +1527,7 @@ const PART_ROLE_LABEL: Record<string, string> = {
   mono_amp: 'Sub amplification',
   dsp: 'Signal',
   dsp_remote: 'DSP remote',
-  upgrade: 'Charging',
+  material: 'Charging',
 }
 
 /** Resolve every populated component slot of a package to its product row. */
