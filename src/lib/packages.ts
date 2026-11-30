@@ -1481,6 +1481,7 @@ export async function fetchSystemFit(systemId: string): Promise<SystemFit | null
 
 export type ProductRow = {
   slug: string
+  name?: string | null
   brand?: string | null
   model?: string | null
   price?: number | string | null

@@ -147,11 +147,7 @@ function InstallArt({ slug, title }: { slug: string | null | undefined; title: s
 
 function componentTitle(c: ResolvedComponent): string {
   if (c.row?.brand || c.row?.model) return [c.row?.brand, c.row?.model].filter(Boolean).join(' ')
-  if (c.collection === 'sub_enclosures' && c.row) {
-    const t = String(c.row.type ?? 'sealed')
-    return `${t.charAt(0).toUpperCase()}${t.slice(1)} enclosure · ${c.row.size ?? ''}"`
-  }
-  return c.slug
+  return c.row?.name ?? c.slug
 }
 
 function componentMeta(c: ResolvedComponent): string[] {
