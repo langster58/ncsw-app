@@ -762,7 +762,9 @@ const roleRank = (role: string) => { const i = ROLE_ORDER.indexOf(role); return 
 function partName(cat: VariantCatalog, p: VariantPart): string {
   const r = cat.rows.get(partKey(p.part_collection, p.part_slug))
   if (!r) return p.part_slug
-  return [r.brand, r.model].filter(Boolean).join(' ') || r.name || p.part_slug
+  const name = [r.brand, r.model].filter(Boolean).join(' ') || r.name || p.part_slug
+  // the same model comes in several sizes, so a sub is named with its own
+  return p.part_collection === 'subwoofers' && r.driver_size != null ? `${name} ${Number(r.driver_size)}"` : name
 }
 
 function variantParts(cat: VariantCatalog, id: number): VariantPart[] {
@@ -1524,6 +1526,7 @@ const PART_ROLE_LABEL: Record<string, string> = {
   mono_amp: 'Sub amplification',
   dsp: 'Signal',
   dsp_remote: 'DSP remote',
+  upgrade: 'Charging',
 }
 
 /** Resolve every populated component slot of a package to its product row. */
