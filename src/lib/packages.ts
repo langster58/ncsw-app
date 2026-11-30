@@ -571,8 +571,7 @@ export async function fetchPackagesForVehicle(
   }
   // The smallest proper sealed box has to fit the trunk / cargo space
   // (same allowance as carFitFilter: 1.5 in of panel off each dimension).
-  const dims = [vehicle.boot_width_in, vehicle.boot_height_in, vehicle.boot_depth_in].map((d) => (d == null ? NaN : Number(d)))
-  const space = dims.every((d) => d > 1.5) ? ((dims[0] - 1.5) * (dims[1] - 1.5) * (dims[2] - 1.5)) / 1728 : null
+  const space = cargoSpaceFt3(vehicle)
   return cat.variants
     .filter(doorOk)
     .filter(dashOk)
@@ -583,8 +582,8 @@ export async function fetchPackagesForVehicle(
       const boxed = v.bass_installation === 'sealed' || v.bass_installation === 'ported'
       return space == null || need == null || !boxed || need <= space
     })
-    // an infinite baffle package is listed only where the car can take one
-    .filter((v) => v.bass_installation !== 'infinite-baffle' || installOptions(cat, v, vehicle).length > 0)
+    // a package is listed only where the car has a place for its bass
+    .filter((v) => installOptions(cat, v, vehicle).length > 0)
     .map((v) => variantSummary(v, cat, vehicle))
     .filter((p) => !filters.topology || p.topology === filters.topology)
     .filter((p) => !filters.bassAlignment || p.bass_alignment === filters.bassAlignment)
@@ -892,9 +891,9 @@ function carHasPlace(place: string, v: SeatFacts): boolean {
 /** The places this package's bass can go in this car. Two of a package's places are a
  * back wall with a condition: one an 18 in sub does not fit, and one in a truck whose cab
  * has no room for this sub's sealed box. With no car chosen, every place but a truck's. */
-function bassPlaces(v: VariantRow, vehicle: SeatFacts | null, size: number, count: number, depthIn: number | null): string[] {
+function bassPlaces(cat: VariantCatalog, v: VariantRow, vehicle: SeatFacts | null, size: number, count: number, depthIn: number | null): string[] {
   const listed = v.bass_places ?? []
-  if (!vehicle) return listed.filter((p) => !p.startsWith('truck-') && !p.startsWith('underseat') && !p.startsWith('behind-seat'))
+  if (!vehicle) return listed.filter((p) => !p.startsWith('truck-') && !p.startsWith('underseat') && !p.startsWith('behind-seat') && !p.endsWith('-no-ported'))
   const wall = ['truck-wall-ib-cab', 'truck-wall-ib-bed']
   return listed.flatMap((p) => {
     if (p === 'truck-wall-ib-no-18') return truckWallFits(vehicle, 18, 1, null, false) ? [] : wall
@@ -903,8 +902,25 @@ function bassPlaces(v: VariantRow, vehicle: SeatFacts | null, size: number, coun
         : carHasPlace('behind-seat', vehicle) && behindSeatFits(vehicle, size, count, depthIn, GRS_12_MIN_FT3, false)
       return boxFits ? [] : wall
     }
+    // a sealed box in the open cargo space, sold only where the same sub's ported box does not fit (Brett, 2026-11-30)
+    if (p.endsWith('-no-ported')) return portedBoxFits(cat, v, vehicle) ? [] : [p.slice(0, -'-no-ported'.length)]
     return [p]
   }).filter((p) => carHasPlace(p, vehicle))
+}
+
+/** Does the ported version of this sealed package (same system, front stage and subs) fit
+ * the car's cargo space? Unknown space counts as fitting, as the package list does. */
+function portedBoxFits(cat: VariantCatalog, v: VariantRow, vehicle: SeatFacts): boolean {
+  const space = cargoSpaceFt3(vehicle)
+  return cat.variants.some((o) => o.bass_installation === 'ported' && o.system === v.system && o.front_stage === v.front_stage &&
+    o.sub_stage === v.sub_stage && (!vehicle.body_type || (o.body_types ?? []).includes(vehicle.body_type)) &&
+    (space == null || o.sealed_box_min_ft3 == null || Number(o.sealed_box_min_ft3) <= space))
+}
+
+/** The cargo space in cubic feet, 1.5 in of panel off each dimension; null when not on record. */
+function cargoSpaceFt3(v: SeatFacts): number | null {
+  const dims = [v.boot_width_in, v.boot_height_in, v.boot_depth_in].map((d) => (d == null ? NaN : Number(d)))
+  return dims.every((d) => d > 1.5) ? ((dims[0] - 1.5) * (dims[1] - 1.5) * (dims[2] - 1.5)) / 1728 : null
 }
 
 /** Smallest proper sealed box for one GRS SW-4HE 12. */
@@ -954,7 +970,7 @@ function installOptions(cat: VariantCatalog, v: VariantRow, vehicle: SeatFacts |
   const largeBox = boxed && needFt3 != null && needFt3 >= LARGE_BOX_FT3
   const out: InstallOption[] = []
   const depthIn = subRow?.mounting_depth_in == null ? null : Number(subRow.mounting_depth_in)
-  for (const slug of bassPlaces(v, vehicle, Number(size), count, depthIn)) {
+  for (const slug of bassPlaces(cat, v, vehicle, Number(size), count, depthIn)) {
     if (vehicle && !pairOf18sFits(slug, vehicle, Number(size), count, needFt3)) continue
     let lift = 0
     if ((slug === 'underseat' || slug === 'underseat-ported') && vehicle) {
