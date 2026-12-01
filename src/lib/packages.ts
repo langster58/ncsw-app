@@ -690,6 +690,7 @@ const twice = <T,>(get: () => Promise<T>): Promise<T> => get().catch(() => get()
  * types it is built for, the places its bass can go, and the DSPs it can use. */
 type PackageRow = Omit<VariantRow, 'dsp'> & {
   dsps: string[] | null
+  front_set: string | null
   midbass: string | null
   midrange: string | null
   tweeter: string | null
@@ -714,6 +715,7 @@ function packageParts(p: PackageRow, monoAmps: Set<string>): Omit<VariantPart, '
   const add = (role: string, part_collection: string, part_slug: string | null, quantity?: number | null) => {
     if (part_slug) out.push({ id: out.length + 1, role, part_collection, part_slug, quantity: quantity || 1 })
   }
+  add('front_set', 'component_sets', p.front_set)
   add('midbass', 'midbass_drivers', p.midbass)
   add('midrange', 'midbass_drivers', p.midrange)
   add('tweeter', 'tweeters', p.tweeter)
