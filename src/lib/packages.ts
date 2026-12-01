@@ -688,21 +688,58 @@ const twice = <T,>(get: () => Promise<T>): Promise<T> => get().catch(() => get()
 
 /** A package as it is stored: the front speakers, front subs, bass and amps, the body
  * types it is built for, the places its bass can go, and the DSPs it can use. */
-type PackageRow = Omit<VariantRow, 'dsp'> & { dsps: string[] | null }
-type PackagePartRow = Omit<VariantPart, 'variant'> & { package: number }
+type PackageRow = Omit<VariantRow, 'dsp'> & {
+  dsps: string[] | null
+  midbass: string | null
+  midrange: string | null
+  tweeter: string | null
+  wideband: string | null
+  front_sub: string | null
+  front_sub_quantity: number | null
+  subwoofer: string | null
+  subwoofer_quantity: number | null
+  // amps are lists of choices, the standard one first; amps used together are one
+  // choice, joined with ' + '. Empty where another of the package's amps does that job.
+  door_amps: string[] | null
+  front_sub_amps: string[] | null
+  sub_amps: string[] | null
+  materials: string[] | null
+}
+
+/** A package's line items, read from its own columns. Amps come from either amp
+ * collection, so `monoAmps` says which slugs are mono amps. The page shows the
+ * standard (first) choice of each amp. */
+function packageParts(p: PackageRow, monoAmps: Set<string>): Omit<VariantPart, 'variant'>[] {
+  const out: Omit<VariantPart, 'variant'>[] = []
+  const add = (role: string, part_collection: string, part_slug: string | null, quantity?: number | null) => {
+    if (part_slug) out.push({ id: out.length + 1, role, part_collection, part_slug, quantity: quantity || 1 })
+  }
+  add('midbass', 'midbass_drivers', p.midbass)
+  add('midrange', 'midbass_drivers', p.midrange)
+  add('tweeter', 'tweeters', p.tweeter)
+  add('wideband', 'wideband_drivers', p.wideband)
+  add('front_sub', 'subwoofers', p.front_sub, p.front_sub_quantity)
+  add('subwoofer', 'subwoofers', p.subwoofer, p.subwoofer_quantity)
+  for (const choices of [p.door_amps, p.front_sub_amps, p.sub_amps]) {
+    for (const slug of (choices?.[0] ?? '').split(' + ')) {
+      if (monoAmps.has(slug)) add('mono_amp', 'mono_amps', slug)
+      else add('multichannel_amp', 'multichannel_amps', slug)
+    }
+  }
+  for (const slug of p.materials ?? []) add('material', 'materials', slug)
+  return out
+}
 
 /** A package with a DSP chosen is what the page shows: the DSP and its remote come from
  * the customer's answers, so they are not part of the package. The id carries both. */
-function withDsps(packages: PackageRow[], rows: PackagePartRow[], remotes: Map<string, string | null>) {
-  const byPackage = new Map<number, PackagePartRow[]>()
-  for (const r of rows) byPackage.set(r.package, [...(byPackage.get(r.package) ?? []), r])
+function withDsps(packages: PackageRow[], monoAmps: Set<string>, remotes: Map<string, string | null>) {
   const variants: VariantRow[] = []
   const parts: VariantPart[] = []
   for (const { dsps, ...p } of packages) {
     ;[...(dsps ?? [])].sort().forEach((dsp, i) => {
       const id = 100000 + p.id * 100 + i
       variants.push({ ...p, id, dsp })
-      for (const { package: _p, ...r } of byPackage.get(p.id) ?? []) parts.push({ ...r, variant: id })
+      for (const r of packageParts({ dsps, ...p }, monoAmps)) parts.push({ ...r, variant: id })
       parts.push({ id: -1, variant: id, role: 'dsp', part_collection: 'dsp_processors', part_slug: dsp, quantity: 1 })
       const remote = remotes.get(dsp)
       if (remote) parts.push({ id: -2, variant: id, role: 'dsp_remote', part_collection: 'accessories', part_slug: remote, quantity: 1 })
@@ -716,17 +753,17 @@ function withDsps(packages: PackageRow[], rows: PackagePartRow[], remotes: Map<s
 function loadVariantCatalog(): Promise<VariantCatalog> {
   if (!variantCatalog) {
     variantCatalog = (async () => {
-      const [packageRows, packageParts, dsps, systems, enclosures, fits, lifts] = await Promise.all([
+      const [packageRows, monoAmps, dsps, systems, enclosures, fits, lifts] = await Promise.all([
         // every variant and part: a cap here silently drops systems once the catalog grows
         twice(() => getItems<PackageRow>('packages', { sort: ['id'], limit: -1 })),
-        twice(() => getItems<PackagePartRow>('package_parts', { sort: ['id'], limit: -1 })),
+        twice(() => getItems<{ slug: string }>('mono_amps', { fields: ['slug'], limit: -1 })),
         twice(() => getItems<{ slug: string; remote: string | null }>('dsp_processors', { fields: ['slug', 'remote'], limit: 50 })),
         twice(() => getItems<{ id: number; install_price: number | string | null }>('systems', { limit: 100 })),
         twice(() => getItems<EnclosureRow>('enclosures', { limit: -1 })),
         twice(() => getItems<EnclosureFit>('enclosure_fits', { limit: -1 })),
         twice(() => getItems<InstallTypeRow>('install_types', { filter: { slug: { _eq: 'truck-seat-lift' } }, fields: ['id', 'slug', 'price'], limit: 1 })),
       ])
-      const { variants, parts } = withDsps(packageRows, packageParts, new Map(dsps.map((d) => [d.slug, d.remote])))
+      const { variants, parts } = withDsps(packageRows, new Set(monoAmps.map((a) => a.slug)), new Map(dsps.map((d) => [d.slug, d.remote])))
       const boxOptions = await twice(() => getItems<BoxOption>('box_options', { sort: ['kind', 'sort'], limit: 50 }))
       const seatLift = Number(lifts[0]?.price ?? 0)
       const installPrice = new Map<number, number>()
