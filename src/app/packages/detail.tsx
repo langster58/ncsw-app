@@ -37,6 +37,7 @@ import {
   type TweeterOption,
   fetchSystemChoices,
   type SystemChoice,
+  type AmpJob,
   fetchHeadUnitOptions,
   type HeadUnitOption,
   factoryFullRange,
@@ -161,8 +162,11 @@ function componentMeta(c: ResolvedComponent): string[] {
   return bits
 }
 
+const AMP_PARAM: Record<AmpJob, string> = { door: 'da', front_sub: 'fa', sub: 'sa' }
+const AMP_ROLE: Record<AmpJob, string> = { door: 'Front amplification', front_sub: 'Front sub amplification', sub: 'Sub amplification' }
+
 export default function PackageDetailScreen() {
-  const params = useLocalSearchParams<{ sku?: string; vid?: string; sys?: string; hu?: string; ad?: string; seat?: string }>()
+  const params = useLocalSearchParams<{ sku?: string; vid?: string; sys?: string; hu?: string; ad?: string; seat?: string; da?: string; fa?: string; sa?: string }>()
   const sku = typeof params.sku === 'string' ? params.sku : ''
   const vid = typeof params.vid === 'string' ? params.vid : ''
   // The car's factory system, when the owner has said which: it decides the DSP.
@@ -176,6 +180,13 @@ export default function PackageDetailScreen() {
   const [vehicle, setVehicle] = useState<VehicleDetail | null>(null)
   const [install, setInstall] = useState<InstallationRow[]>([])
   const [options, setOptions] = useState<InstallOption[]>([])
+  // the amp picked for each job, kept while the other choices change; a system that
+  // does not offer it uses its standard amp
+  const [amps, setAmps] = useState<Record<AmpJob, string>>(() => {
+    const at = (x: unknown) => (typeof x === 'string' ? x : '')
+    return { door: at(params.da), front_sub: at(params.fa), sub: at(params.sa) }
+  })
+  const [ampComponents, setAmpComponents] = useState<ResolvedComponent[]>([])
   const [chosen, setChosen] = useState('')
   const [boxOptions, setBoxOptions] = useState<BoxOption[]>([])
   const [material, setMaterial] = useState('')
@@ -288,9 +299,10 @@ export default function PackageDetailScreen() {
         setBoxOptions(bo)
         setMaterial(bo.find((b) => b.kind === 'material')?.label ?? '')
         setFinish(bo.find((b) => b.kind === 'finish')?.label ?? '')
-        const comps = await fetchPackageComponents(p)
+        const ampParts = (p.amp_choices ?? []).flatMap((c) => c.options.flatMap((o) => o.parts))
+        const [comps, ampComps] = await Promise.all([fetchPackageComponents(p), fetchPackageComponents({ ...p, parts: ampParts })])
         if (!live) return
-        setComponents(comps)
+        setComponents(comps); setAmpComponents(ampComps)
         setState('ready')
       })
       .catch(() => live && setState('error'))
@@ -318,7 +330,25 @@ export default function PackageDetailScreen() {
   const vehicleName = vehicle ? formatVehicleName(vehicle) : ''
   const title = pkg?.display_name ?? sku
 
-  const partsN = pkg?.price_total != null ? Number(pkg.price_total) : null
+  // ---- amps ----------------------------------------------------------------
+  const ampPicks = (pkg?.amp_choices ?? []).map((c) => ({ ...c, picked: c.options.find((o) => o.slug === amps[c.job]) ?? c.options[0] }))
+  const ampExtra = ampPicks.reduce((a, c) => a + c.picked.price - c.options[0].price, 0)
+  const pickAmp = (job: AmpJob, slug: string) => {
+    setAmps((a) => ({ ...a, [job]: slug }))
+    router.setParams({ [AMP_PARAM[job]]: slug } as any)
+  }
+  const isAmp = (c: ResolvedComponent) => c.collection === 'mono_amps' || c.collection === 'multichannel_amps'
+  const pickedAmps = ampPicks.flatMap((c) => c.picked.parts.flatMap((x) => {
+    const row = ampComponents.find((a) => a.collection === x.part_collection && a.slug === x.part_slug)
+    return row ? [{ ...row, qty: x.quantity, role: AMP_ROLE[c.job] }] : []
+  }))
+  // the picked amps stand where the package's own amps were, after the subs
+  const firstAmp = components.findIndex(isAmp)
+  const shown = ampPicks.length && firstAmp >= 0
+    ? [...components.slice(0, firstAmp), ...pickedAmps, ...components.slice(firstAmp).filter((c) => !isAmp(c))]
+    : components
+
+  const partsN = pkg?.price_total != null ? Number(pkg.price_total) + ampExtra : null
   const baseInstallN = pkg?.install_price != null ? Number(pkg.install_price) : null
   const option = options.find((o) => o.slug === chosen) ?? options[0] ?? null
   const materials = boxOptions.filter((b) => b.kind === 'material')
@@ -349,7 +379,7 @@ export default function PackageDetailScreen() {
   const phoneLines = phoneLinesFor(curDsp)
   const huN = (huOpt?.price ?? 0) + phoneLines.reduce((a, l) => a + l.value, 0)
   const goVariant = (next: string, nextHu = hu) =>
-    router.replace(`/packages/detail?sku=${next}${vid ? `&vid=${vid}` : ''}${sys ? `&sys=${sys}` : ''}${seat ? `&seat=${seat}` : ''}&hu=${nextHu}${adapter ? `&ad=${adapter}` : ''}` as any)
+    router.replace(`/packages/detail?sku=${next}${vid ? `&vid=${vid}` : ''}${sys ? `&sys=${sys}` : ''}${seat ? `&seat=${seat}` : ''}&hu=${nextHu}${adapter ? `&ad=${adapter}` : ''}${(['door', 'front_sub', 'sub'] as const).map((j) => (amps[j] ? `&${AMP_PARAM[j]}=${encodeURIComponent(amps[j])}` : '')).join('')}` as any)
   const pickHu = (slug: string) => {
     const kind = huOpts.find((o) => o.slug === slug)?.kind ?? 'factory'
     setHu(slug)
@@ -369,9 +399,9 @@ export default function PackageDetailScreen() {
   // bass stays the same - the installation and box options picked here.
   const cheapestInstall = options.length ? Math.min(...options.map((o) => o.price)) : 0
   const pickedInstallExtra = subStageN != null ? subStageN - cheapestInstall : 0
-  const choiceTotal = (price: number | null, dspSlug: string | null | undefined, sameBass: boolean) =>
-    price == null ? null
-      : price + tweeterN + (huOpt?.price ?? 0) + phoneLinesFor(dspRow(dspSlug)).reduce((a, l) => a + l.value, 0) + (sameBass ? pickedInstallExtra : 0)
+  const choiceTotal = (c: SystemChoice, dspSlug: string | null | undefined, sameBass: boolean) =>
+    c.price == null ? null
+      : c.price + (['door', 'front_sub', 'sub'] as const).reduce((a, j) => a + (c.ampExtras?.[j]?.[amps[j]] ?? 0), 0) + tweeterN + (huOpt?.price ?? 0) + phoneLinesFor(dspRow(dspSlug)).reduce((a, l) => a + l.value, 0) + (sameBass ? pickedInstallExtra : 0)
 
   // ---- generated copy (package grain + vehicle grain) -----------------------
   const sub = components.find((c) => c.collection === 'subwoofers')
@@ -552,9 +582,9 @@ export default function PackageDetailScreen() {
                   </Lead>
                 </View>
                 <View style={{ marginTop: tableTop as any, borderTopWidth: 1, borderTopColor: colors.tableLineStrong }}>
-                  {components.map((c, i) => (
+                  {shown.map((c, i) => (
                     <SysRow
-                      key={`${c.collection}/${c.slug}`}
+                      key={`${c.role}/${c.collection}/${c.slug}`}
                       media={<SafeMedia
                         key={c.slug}
                         srcs={productPhotoSrcs(c.slug, c.row?.image_filename)}
@@ -566,10 +596,11 @@ export default function PackageDetailScreen() {
                       desc={c.row?.description ?? ''}
                       price={(() => {
                         const line = pkg.price_breakdown?.components?.find((l) => l.slug === c.slug)
-                        return line ? money(line.unit * line.qty) : c.row?.price != null ? money(c.row.price) : undefined
+                        const unit = line?.unit ?? (c.row?.price != null ? Number(c.row.price) : null)
+                        return unit != null ? money(unit * c.qty) : undefined
                       })()}
-                      priceSub={c.qty > 1 ? `${c.qty} × ${money(pkg.price_breakdown?.components?.find((l) => l.slug === c.slug)?.unit)}` : undefined}
-                      last={i === components.length - 1}
+                      priceSub={c.qty > 1 ? `${c.qty} × ${money(pkg.price_breakdown?.components?.find((l) => l.slug === c.slug)?.unit ?? (c.row?.price != null ? Number(c.row.price) : undefined))}` : undefined}
+                      last={i === shown.length - 1}
                     />
                   ))}
                 </View>
@@ -628,7 +659,7 @@ export default function PackageDetailScreen() {
                         onChange={(next) => { if (next !== sku) goVariant(next) }}
                         renderOption={(s) => {
                           const c = dspChoices.find((x) => x.sku === s)
-                          const t = c ? choiceTotal(c.price, c.dsp, true) : null
+                          const t = c ? choiceTotal(c, c.dsp, true) : null
                           return c ? `${c.label}${t != null ? ` · ${money(t)}` : ''}` : s
                         }}
                       />
@@ -651,12 +682,30 @@ export default function PackageDetailScreen() {
                           }}
                           renderOption={(s) => {
                             const c = list.find((x) => x.sku === s)
-                            const t = c ? choiceTotal(c.price, pkg?.dsp_id, label === 'Front speakers') : null
+                            const t = c ? choiceTotal(c, pkg?.dsp_id, label === 'Front speakers') : null
                             return c ? `${c.label}${t != null ? ` · ${money(t)}` : ''}` : s
                           }}
                         />
                       ) : null,
                     )}
+                  </View>
+                ) : null}
+
+                {ampPicks.some((c) => c.options.length > 1) ? (
+                  <View style={{ marginTop: tableTop as any }}>
+                    {ampPicks.map((c) => c.options.length > 1 ? (
+                      <FilterChipGroup
+                        key={c.job}
+                        label={c.label}
+                        value={c.picked.slug}
+                        options={c.options.map((o) => o.slug)}
+                        onChange={(slug) => pickAmp(c.job, slug)}
+                        renderOption={(slug) => {
+                          const o = c.options.find((x) => x.slug === slug)
+                          return o ? `${o.label}${installedN != null ? ` · ${money(installedN - c.picked.price + o.price)}` : ''}` : slug
+                        }}
+                      />
+                    ) : null)}
                   </View>
                 ) : null}
 
