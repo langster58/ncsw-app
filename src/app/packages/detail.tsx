@@ -347,7 +347,7 @@ export default function PackageDetailScreen() {
   const isAmp = (c: ResolvedComponent) => c.collection === 'mono_amps' || c.collection === 'multichannel_amps'
   const pickedAmps = ampPicks.filter((c) => !(wholeCar && c.job === 'sub')).flatMap((c) => c.picked.parts.flatMap((x) => {
     const row = ampComponents.find((a) => a.collection === x.part_collection && a.slug === x.part_slug)
-    return row ? [{ ...row, qty: x.quantity, role: x.part_slug === c.picked.subAmp ? AMP_ROLE.sub : AMP_ROLE[c.job] }] : []
+    return row ? [{ ...row, qty: x.quantity, role: x.part_slug === c.picked.subAmp ? AMP_ROLE.sub : x.part_slug === c.picked.frontSubAmp ? AMP_ROLE.front_sub : AMP_ROLE[c.job] }] : []
   }))
   // the picked amps stand where the package's own amps were, after the subs
   const firstAmp = components.findIndex(isAmp)
