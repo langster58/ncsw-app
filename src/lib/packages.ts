@@ -691,6 +691,7 @@ type VariantCatalog = {
   enclosures: EnclosureRow[]
   fits: EnclosureFit[]
   monoAmps: Set<string>
+  wholeCarDsps: Set<string>
 }
 
 const partKey = (collection: string, slug: string) => `${collection}/${slug}`
@@ -753,16 +754,24 @@ function packageParts(p: PackageRow, monoAmps: Set<string>): Omit<VariantPart, '
   return out
 }
 
+const NO_AMPS = { door_amps: null, front_sub_amps: null, sub_amps: null, whole_car_amps: null, amp_sets: null }
+/** A DSP with its own amps for every speaker, as its `onboard_amp` says. */
+const runsWholeCar = (onboardAmp: string | null | undefined) => /^whole car/i.test(onboardAmp ?? '')
+
 /** A package with a DSP chosen is what the page shows: the DSP and its remote come from
  * the customer's answers, so they are not part of the package. The id carries both. */
-function withDsps(packages: PackageRow[], monoAmps: Set<string>, remotes: Map<string, string | null>) {
+function withDsps(packages: PackageRow[], monoAmps: Set<string>, remotes: Map<string, string | null>, wholeCarDsps: Set<string>) {
   const variants: VariantRow[] = []
   const parts: VariantPart[] = []
   for (const { dsps, ...p } of packages) {
-    ;[...(dsps ?? [])].sort().forEach((dsp, i) => {
+    // a DSP amp goes last, so adding one to a package does not renumber its other DSPs
+    const order = [...(dsps ?? [])].sort().sort((a, b) => Number(wholeCarDsps.has(a)) - Number(wholeCarDsps.has(b)))
+    order.forEach((dsp, i) => {
       const id = 100000 + p.id * 100 + i
-      variants.push({ ...p, id, dsp })
-      for (const r of packageParts({ dsps, ...p }, monoAmps)) parts.push({ ...r, variant: id })
+      // a DSP amp runs every speaker, so it takes the place of all the amps
+      const own = wholeCarDsps.has(dsp) ? { ...p, ...NO_AMPS } : p
+      variants.push({ ...own, id, dsp })
+      for (const r of packageParts({ dsps, ...own }, monoAmps)) parts.push({ ...r, variant: id })
       parts.push({ id: -1, variant: id, role: 'dsp', part_collection: 'dsp_processors', part_slug: dsp, quantity: 1 })
       const remote = remotes.get(dsp)
       if (remote) parts.push({ id: -2, variant: id, role: 'dsp_remote', part_collection: 'accessories', part_slug: remote, quantity: 1 })
@@ -780,14 +789,15 @@ function loadVariantCatalog(): Promise<VariantCatalog> {
         // every variant and part: a cap here silently drops systems once the catalog grows
         twice(() => getItems<PackageRow>('packages', { sort: ['id'], limit: -1 })),
         twice(() => getItems<{ slug: string }>('mono_amps', { fields: ['slug'], limit: -1 })),
-        twice(() => getItems<{ slug: string; remote: string | null }>('dsp_processors', { fields: ['slug', 'remote'], limit: 50 })),
+        twice(() => getItems<{ slug: string; remote: string | null; onboard_amp: string | null }>('dsp_processors', { fields: ['slug', 'remote', 'onboard_amp'], limit: 50 })),
         twice(() => getItems<{ id: number; install_price: number | string | null }>('systems', { limit: 100 })),
         twice(() => getItems<EnclosureRow>('enclosures', { limit: -1 })),
         twice(() => getItems<EnclosureFit>('enclosure_fits', { limit: -1 })),
         twice(() => getItems<InstallTypeRow>('install_types', { filter: { slug: { _eq: 'truck-seat-lift' } }, fields: ['id', 'slug', 'price'], limit: 1 })),
       ])
       const mono = new Set(monoAmps.map((a) => a.slug))
-      const { variants, parts } = withDsps(packageRows, mono, new Map(dsps.map((d) => [d.slug, d.remote])))
+      const wholeCarDsps = new Set(dsps.filter((d) => runsWholeCar(d.onboard_amp)).map((d) => d.slug))
+      const { variants, parts } = withDsps(packageRows, mono, new Map(dsps.map((d) => [d.slug, d.remote])), wholeCarDsps)
       const boxOptions = await twice(() => getItems<BoxOption>('box_options', { sort: ['kind', 'sort'], limit: 50 }))
       const seatLift = Number(lifts[0]?.price ?? 0)
       const installPrice = new Map<number, number>()
@@ -818,7 +828,7 @@ function loadVariantCatalog(): Promise<VariantCatalog> {
           for (const r of found) rows.set(partKey(collection, r.slug), r)
         }),
       )
-      return { variants, parts: byVariant, rows, installPrice, seatLift, boxOptions, enclosures, fits, monoAmps: mono }
+      return { variants, parts: byVariant, rows, installPrice, seatLift, boxOptions, enclosures, fits, monoAmps: mono, wholeCarDsps }
     })()
     variantCatalog.catch(() => { variantCatalog = null })
   }
@@ -1305,7 +1315,12 @@ export async function fetchSystemChoices(sku: string, vehicle: Vehicle | null): 
   const ok = (v: VariantRow) => v.id === cur.id || !allowed || allowed.has(String(v.id))
   const dspSiblings = cat.variants
     .filter((v) => v.system === cur.system && ok(v) && frontSubKey(v.id) === frontSubKey(cur.id) && frontKey(v.id) === frontKey(cur.id) && bassKey(v) === bassKey(cur))
-  const sameDsp = cat.variants.filter((v) => v.system === cur.system && v.dsp === cur.dsp && ok(v))
+  // a DSP amp fits only some of a system's speakers and subs: the rest are still offered,
+  // with the first DSP of theirs, so picking it does not hide them
+  const pkgOf = (v: VariantRow) => Math.floor(v.id / 100)
+  const withCurDsp = new Set(cat.variants.filter((v) => v.dsp === cur.dsp).map(pkgOf))
+  const curRunsAll = cat.wholeCarDsps.has(cur.dsp ?? '')
+  const sameDsp = cat.variants.filter((v) => v.system === cur.system && ok(v) && (v.dsp === cur.dsp || (curRunsAll && !withCurDsp.has(pkgOf(v)) && v.id % 100 === 0)))
   const siblings = sameDsp.filter((v) => frontSubKey(v.id) === frontSubKey(cur.id))
   const pick = (v: VariantRow, label: string): SystemChoice => ({
     sku: String(v.id), label, current: v.id === cur.id, ampExtras: ampExtras(cat, v), wholeCarAmps: v.whole_car_amps ?? [],
