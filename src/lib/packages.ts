@@ -605,6 +605,11 @@ const DASH_WIDEBAND_MIN_IN: Record<string, number> = {
   'karma-inspire-2': 2.5,
   // the budget wideband: 68 mm square (Brett, 2026-11-29)
   'prv-audio-2mr50-ndy': 2.75,
+  'audiofrog-gs25': 2.5,
+  'one-audio-wb3-e': 3.5,
+  'scanspeak-10f-8414g10': 3.5,
+  'hertz-mille-legend-ml-700-3': 3.5,
+  'blam-mb-3': 3.5,
 }
 
 /** A car's factory dash opening in inches from `vehicles.dash` ('3.5', '4x6',
@@ -630,6 +635,8 @@ type VariantRow = {
   door_amps?: string[] | null
   front_sub_amps?: string[] | null
   sub_amps?: string[] | null
+  // one amp for the front speakers and the subs: picked in place of both
+  whole_car_amps?: string[] | null
   body_types: string[] | null
   bass_places: string[] | null
 }
@@ -788,7 +795,7 @@ function loadVariantCatalog(): Promise<VariantCatalog> {
       }
       // every amp a package can be built with, not only the standard one
       for (const v of variants) {
-        for (const { key } of AMP_JOBS) {
+        for (const key of ['door_amps', 'front_sub_amps', 'sub_amps', 'whole_car_amps'] as const) {
           for (const slug of (v[key] ?? []).flatMap((c) => c.split(' + '))) {
             const collection = mono.has(slug) ? 'mono_amps' : 'multichannel_amps'
             slugs.set(collection, (slugs.get(collection) ?? new Set<string>()).add(slug))
@@ -823,14 +830,15 @@ const AMP_JOBS = [
 
 /** One amp a job can use. `slug` is the choice as the package stores it; `price` is
  * all of its amps together. */
-export type AmpOption = { slug: string; label: string; price: number; parts: VariantPart[] }
+export type AmpOption = { slug: string; label: string; price: number; parts: VariantPart[]; wholeCar?: boolean }
 export type AmpChoice = { job: AmpJob; label: string; options: AmpOption[] }
 
 /** The amps a package can be built with, by job, the standard one first. An amp with no
  * price on file is not offered; a job whose standard amp has none offers nothing. */
 function ampChoices(cat: VariantCatalog, v: VariantRow): AmpChoice[] {
   return AMP_JOBS.flatMap(({ job, key, label }): AmpChoice[] => {
-    const options = (v[key] ?? []).map((slug): AmpOption | null => {
+    const whole = job === 'door' ? v.whole_car_amps ?? [] : []
+    const options = [...(v[key] ?? []), ...whole].map((slug): AmpOption | null => {
       const counts = new Map<string, number>()
       for (const a of slug.split(' + ')) counts.set(a, (counts.get(a) ?? 0) + 1)
       const parts = Array.from(counts, ([a, quantity], i): VariantPart => ({
@@ -844,7 +852,7 @@ function ampChoices(cat: VariantCatalog, v: VariantRow): AmpChoice[] {
         if (unit == null) return null
         price += Number(unit) * x.quantity
       }
-      return { slug, parts, price: Math.round(price * 100) / 100, label: parts.map((x) => `${x.quantity > 1 ? `${x.quantity} × ` : ''}${partName(cat, x)}`).join(' + ') }
+      return { slug, parts, wholeCar: whole.includes(slug), price: Math.round(price * 100) / 100, label: parts.map((x) => `${x.quantity > 1 ? `${x.quantity} × ` : ''}${partName(cat, x)}`).join(' + ') + (whole.includes(slug) ? ', runs the subs too' : '') }
     })
     if (!options[0]) return []
     return [{ job, label, options: options.filter((o): o is AmpOption => o != null) }]
@@ -855,7 +863,10 @@ function ampChoices(cat: VariantCatalog, v: VariantRow): AmpChoice[] {
 type AmpExtras = Partial<Record<AmpJob, Record<string, number>>>
 function ampExtras(cat: VariantCatalog, v: VariantRow): AmpExtras {
   const out: AmpExtras = {}
-  for (const c of ampChoices(cat, v)) out[c.job] = Object.fromEntries(c.options.map((o) => [o.slug, o.price - c.options[0].price]))
+  const choices = ampChoices(cat, v)
+  // an amp that runs the subs too takes the place of the standard sub amp
+  const sub = choices.find((c) => c.job === 'sub')?.options[0].price ?? 0
+  for (const c of choices) out[c.job] = Object.fromEntries(c.options.map((o) => [o.slug, o.price - c.options[0].price - (o.wholeCar ? sub : 0)]))
   return out
 }
 
@@ -1248,7 +1259,7 @@ export async function fetchPackageBySku(sku: string): Promise<PackageDetail | nu
 
 /** Material and finish choices for a box Brett builds, each kind cheapest first. */
 /** One choice on a system's page: picking it opens the sibling variant `sku`. */
-export type SystemChoice = { sku: string; label: string; price: number | null; current: boolean; ampExtras?: AmpExtras }
+export type SystemChoice = { sku: string; label: string; price: number | null; current: boolean; ampExtras?: AmpExtras; wholeCarAmps?: string[] }
 
 /** The choices a system offers from this variant (Brett, 2026-11-27: one system
  * with choices, shown on the page): the other front speaker sets with the same
@@ -1276,7 +1287,7 @@ export async function fetchSystemChoices(sku: string, vehicle: Vehicle | null): 
   const sameDsp = cat.variants.filter((v) => v.system === cur.system && v.dsp === cur.dsp && ok(v))
   const siblings = sameDsp.filter((v) => frontSubKey(v.id) === frontSubKey(cur.id))
   const pick = (v: VariantRow, label: string): SystemChoice => ({
-    sku: String(v.id), label, current: v.id === cur.id, ampExtras: ampExtras(cat, v),
+    sku: String(v.id), label, current: v.id === cur.id, ampExtras: ampExtras(cat, v), wholeCarAmps: v.whole_car_amps ?? [],
     price: vehicle ? variantInstalled(cat, v, vehicle) : variantPartsTotal(cat, v.id),
   })
   const front = siblings

@@ -332,13 +332,19 @@ export default function PackageDetailScreen() {
 
   // ---- amps ----------------------------------------------------------------
   const ampPicks = (pkg?.amp_choices ?? []).map((c) => ({ ...c, picked: c.options.find((o) => o.slug === amps[c.job]) ?? c.options[0] }))
-  const ampExtra = ampPicks.reduce((a, c) => a + c.picked.price - c.options[0].price, 0)
+  // one amp can run the subs as well: then there is no sub amp
+  const wholeCar = ampPicks.some((c) => c.picked.wholeCar)
+  const ampsTotal = (picks: { job: AmpJob; picked: { price: number; wholeCar?: boolean } }[]) => {
+    const whole = picks.some((c) => c.picked.wholeCar)
+    return picks.reduce((a, c) => a + (whole && c.job === 'sub' ? 0 : c.picked.price), 0)
+  }
+  const ampExtra = ampsTotal(ampPicks) - ampPicks.reduce((a, c) => a + c.options[0].price, 0)
   const pickAmp = (job: AmpJob, slug: string) => {
     setAmps((a) => ({ ...a, [job]: slug }))
     router.setParams({ [AMP_PARAM[job]]: slug } as any)
   }
   const isAmp = (c: ResolvedComponent) => c.collection === 'mono_amps' || c.collection === 'multichannel_amps'
-  const pickedAmps = ampPicks.flatMap((c) => c.picked.parts.flatMap((x) => {
+  const pickedAmps = ampPicks.filter((c) => !(wholeCar && c.job === 'sub')).flatMap((c) => c.picked.parts.flatMap((x) => {
     const row = ampComponents.find((a) => a.collection === x.part_collection && a.slug === x.part_slug)
     return row ? [{ ...row, qty: x.quantity, role: AMP_ROLE[c.job] }] : []
   }))
@@ -401,7 +407,7 @@ export default function PackageDetailScreen() {
   const pickedInstallExtra = subStageN != null ? subStageN - cheapestInstall : 0
   const choiceTotal = (c: SystemChoice, dspSlug: string | null | undefined, sameBass: boolean) =>
     c.price == null ? null
-      : c.price + (['door', 'front_sub', 'sub'] as const).reduce((a, j) => a + (c.ampExtras?.[j]?.[amps[j]] ?? 0), 0) + tweeterN + (huOpt?.price ?? 0) + phoneLinesFor(dspRow(dspSlug)).reduce((a, l) => a + l.value, 0) + (sameBass ? pickedInstallExtra : 0)
+      : c.price + (['door', 'front_sub', 'sub'] as const).reduce((a, j) => a + (j === 'sub' && c.wholeCarAmps?.includes(amps.door) ? 0 : c.ampExtras?.[j]?.[amps[j]] ?? 0), 0) + tweeterN + (huOpt?.price ?? 0) + phoneLinesFor(dspRow(dspSlug)).reduce((a, l) => a + l.value, 0) + (sameBass ? pickedInstallExtra : 0)
 
   // ---- generated copy (package grain + vehicle grain) -----------------------
   const sub = components.find((c) => c.collection === 'subwoofers')
@@ -693,7 +699,7 @@ export default function PackageDetailScreen() {
 
                 {ampPicks.some((c) => c.options.length > 1) ? (
                   <View style={{ marginTop: tableTop as any }}>
-                    {ampPicks.map((c) => c.options.length > 1 ? (
+                    {ampPicks.map((c) => c.options.length > 1 && !(wholeCar && c.job === 'sub') ? (
                       <FilterChipGroup
                         key={c.job}
                         label={c.label}
@@ -702,7 +708,7 @@ export default function PackageDetailScreen() {
                         onChange={(slug) => pickAmp(c.job, slug)}
                         renderOption={(slug) => {
                           const o = c.options.find((x) => x.slug === slug)
-                          return o ? `${o.label}${installedN != null ? ` · ${money(installedN - c.picked.price + o.price)}` : ''}` : slug
+                          return o ? `${o.label}${installedN != null ? ` · ${money(installedN - ampsTotal(ampPicks) + ampsTotal(ampPicks.map((x) => (x.job === c.job ? { ...x, picked: o } : x))))}` : ''}` : slug
                         }}
                       />
                     ) : null)}
