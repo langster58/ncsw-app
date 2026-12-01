@@ -7,6 +7,7 @@
 // now; the exact photos follow).
 
 const STAND_IN: Record<string, string> = {
+  front_set: '/images/products/one-audio-mb8-e.jpg',
   midbass: '/images/products/one-audio-mb8-e.jpg',
   midrange: '/images/products/one-audio-mb8-e.jpg',
   wideband: '/images/products/one-audio-mb8-e.jpg',
@@ -17,6 +18,7 @@ const STAND_IN: Record<string, string> = {
   multichannel_amp: '/images/products/vevor-mdx200-4.webp',
   dsp: '/images/products/helix-dsp-mini-mk2.webp',
   // the same, keyed by the part's collection (the system page's rows carry it)
+  component_sets: '/images/products/one-audio-mb8-e.jpg',
   midbass_drivers: '/images/products/one-audio-mb8-e.jpg',
   tweeters: '/images/products/seas-prestige-27tffnc-g-h1396.webp',
   subwoofers: '/images/products/ct-sounds-tropo-10.webp',

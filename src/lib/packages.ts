@@ -755,7 +755,7 @@ function loadVariantCatalog(): Promise<VariantCatalog> {
   return variantCatalog
 }
 
-const ROLE_ORDER = ['midbass', 'midrange', 'tweeter', 'wideband', 'front_sub', 'subwoofer', 'multichannel_amp', 'mono_amp', 'dsp', 'dsp_remote']
+const ROLE_ORDER = ['front_set', 'midbass', 'midrange', 'tweeter', 'wideband', 'front_sub', 'subwoofer', 'multichannel_amp', 'mono_amp', 'dsp', 'dsp_remote']
 const roleRank = (role: string) => { const i = ROLE_ORDER.indexOf(role); return i < 0 ? ROLE_ORDER.length : i }
 
 function partName(cat: VariantCatalog, p: VariantPart): string {
@@ -1039,7 +1039,7 @@ function variantSummary(v: VariantRow, cat: VariantCatalog, vehicle: SeatFacts |
   const named = (role: string) => parts.filter((p) => p.role === role).map((p) => partName(cat, p))
   const sub = parts.find((p) => p.role === 'subwoofer')
   const fsub = parts.find((p) => p.role === 'front_sub')
-  const front = [...named('midbass'), ...named('midrange'), ...named('wideband'), ...named('tweeter'),
+  const front = [...named('front_set'), ...named('midbass'), ...named('midrange'), ...named('wideband'), ...named('tweeter'),
     ...(fsub ? [`${fsub.quantity > 1 ? `${fsub.quantity} × ` : ''}${partName(cat, fsub)} front sub${fsub.quantity > 1 ? 's' : ''}`] : [])].join(' + ')
   const subs = sub ? `${sub.quantity > 1 ? `${sub.quantity} × ` : ''}${partName(cat, sub)}` : ''
   const dsp = named('dsp')[0] ?? ''
@@ -1059,11 +1059,11 @@ function variantSummary(v: VariantRow, cat: VariantCatalog, vehicle: SeatFacts |
     dsp_id: v.dsp,
     system: v.system,
     front_name: front,
-    front_set: [...named('midbass'), ...named('midrange'), ...named('wideband'), ...named('tweeter')].join(' + '),
+    front_set: [...named('front_set'), ...named('midbass'), ...named('midrange'), ...named('wideband'), ...named('tweeter')].join(' + '),
     front_sub_name: fsub ? `${fsub.quantity > 1 ? `${fsub.quantity} × ` : ''}${partName(cat, fsub)}` : '',
     bass_name: subs,
     dsp_name: dsp,
-    photos: ['midbass', 'wideband', 'tweeter', 'front_sub', 'subwoofer']
+    photos: ['front_set', 'midbass', 'wideband', 'tweeter', 'front_sub', 'subwoofer']
       .flatMap((r) => parts.filter((p) => p.role === r))
       .map((p) => ({ role: p.role, slug: p.part_slug, name: partName(cat, p) })),
   }
@@ -1160,7 +1160,7 @@ export async function fetchSystemChoices(sku: string, vehicle: Vehicle | null): 
     variantParts(cat, id).filter((p) => roles.includes(p.role)).map((p) => `${p.part_slug}x${p.quantity || 1}`).join('+')
   // post and dash widebands are different front stages even with the same speakers
   const stage = new Map(cat.variants.map((v) => [v.id, v.front_stage ?? '']))
-  const frontKey = (id: number) => `${stage.get(id) ?? ''}|${slugs(id, ['midbass', 'midrange', 'wideband', 'tweeter'])}`
+  const frontKey = (id: number) => `${stage.get(id) ?? ''}|${slugs(id, ['front_set', 'midbass', 'midrange', 'wideband', 'tweeter'])}`
   // the front subs are their own choice, so every other choice keeps the ones picked
   const frontSubKey = (id: number) => slugs(id, ['front_sub'])
   const bassKey = (v: VariantRow) => `${v.bass_installation ?? 'sealed'}|${slugs(v.id, ['subwoofer'])}`
@@ -1177,7 +1177,7 @@ export async function fetchSystemChoices(sku: string, vehicle: Vehicle | null): 
   })
   const front = siblings
     .filter((v) => bassKey(v) === bassKey(cur))
-    .map((v) => pick(v, `${names(v.id, ['midbass', 'midrange', 'wideband', 'tweeter'])}${MOUNT_NOTE[v.front_stage ?? ''] ?? ''}`))
+    .map((v) => pick(v, `${names(v.id, ['front_set', 'midbass', 'midrange', 'wideband', 'tweeter'])}${MOUNT_NOTE[v.front_stage ?? ''] ?? ''}`))
   // A front stage sold only with its own bass (the GRS doors with one GRS 12) shares
   // no bass with the others, so it is offered with its cheapest one, named in the label.
   const curBass = new Set(siblings.filter((v) => frontKey(v.id) === frontKey(cur.id)).map(bassKey))
@@ -1191,7 +1191,7 @@ export async function fetchSystemChoices(sku: string, vehicle: Vehicle | null): 
     if (same.some((v) => curBass.has(bassKey(v)))) continue
     const cost = (v: VariantRow) => Number((vehicle ? variantInstalled(cat, v, vehicle) : variantPartsTotal(cat, v.id)) ?? Infinity)
     const v = group.reduce((a, b) => (cost(b) < cost(a) ? b : a))
-    front.push(pick(v, `${names(v.id, ['midbass', 'midrange', 'wideband', 'tweeter'])}${MOUNT_NOTE[v.front_stage ?? ''] ?? ''} (with ${same.length ? '' : `${frontSubLabel(v.id)} and `}${bassLabel(v)})`))
+    front.push(pick(v, `${names(v.id, ['front_set', 'midbass', 'midrange', 'wideband', 'tweeter'])}${MOUNT_NOTE[v.front_stage ?? ''] ?? ''} (with ${same.length ? '' : `${frontSubLabel(v.id)} and `}${bassLabel(v)})`))
   }
   const bass = siblings
     .filter((v) => frontKey(v.id) === frontKey(cur.id))
@@ -1533,6 +1533,8 @@ const SLOT_ROLES: [keyof PackageDetail, string, string][] = [
 
 // system_variant_parts.role -> the label a detail row carries
 const PART_ROLE_LABEL: Record<string, string> = {
+  // a front stage sold as one boxed set at one price (component_sets)
+  front_set: 'Front stage',
   midbass: 'Front stage',
   midrange: 'Front stage door midrange',
   front_sub: 'Front subs',
