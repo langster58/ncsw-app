@@ -1374,13 +1374,15 @@ export async function fetchSystemChoices(sku: string, vehicle: Vehicle | null): 
  *   the phone straight into the DSP (Bluetooth, or USB; on a Helix through a
  *   USB-to-optical adapter into its optical input);
  * - carplay: keep the factory radio and add the CarPlay box picked for its screen;
+ * - streaming: keep the factory radio and plug a streaming box into its factory CarPlay
+ *   (only on cars with factory CarPlay; sound still comes through the factory radio);
  * - radio: replace the radio, only where any radio fits (head_unit_type 'any'),
  *   with the pick for the opening plus the dash kit. */
-export type HeadUnitKind = 'factory' | 'phone' | 'carplay' | 'radio'
+export type HeadUnitKind = 'factory' | 'phone' | 'carplay' | 'streaming' | 'radio'
 export type HeadUnitOption = { slug: string; kind: HeadUnitKind; title: string; price: number }
 
 type AccessoryRow = { slug: string; name: string | null; price: number | string | null; category?: string | null }
-type HeadUnitRow = { slug: string; name: string | null; kind: string | null; radio_opening: string | null; price: number | string | null }
+type HeadUnitRow = { slug: string; name: string | null; kind: string | null; radio_opening: string | null; for_makes: string | null; price: number | string | null }
 
 /** The head-unit choices for a car and a system. Radios and CarPlay boxes live in
  * `head_units` (2026-12-02). The system's `packages.head_units` lists the radios it
@@ -1399,19 +1401,34 @@ export async function fetchHeadUnitOptions(v: Vehicle | null, sku?: number | str
   const openings = opening === 'single-or-double-din' ? ['single-din', 'double-din'] : [opening]
   const radioFits = v.head_unit_type === 'any' && v.dash_kit_price != null && !!opening
   // the system's radios: packages.head_units of the package this sku belongs to
-  let radioSlugs: string[] = []
+  // streaming boxes plug into factory CarPlay, so only cars that have it get them
+  const factoryCarplay = (v.factory_hu_upgrade ?? '').startsWith('factory-carplay')
+  let pkgSlugs: string[] = []
   const pid = Math.floor((Number(sku) - 100000) / 100)
-  if (radioFits && pid > 0) {
+  if ((radioFits || factoryCarplay) && pid > 0) {
     const pk = await getItems<{ head_units: string[] | null }>('packages', {
       filter: { id: { _eq: pid } }, fields: ['head_units'], limit: 1,
     }).catch(() => [])
-    radioSlugs = pk[0]?.head_units ?? []
+    pkgSlugs = pk[0]?.head_units ?? []
   }
-  const want = [...wantBoxes, ...radioSlugs]
+  const radioSlugs = radioFits ? pkgSlugs : []
+  const want = [...wantBoxes, ...pkgSlugs]
   if (!want.length) return out
   const rows = await getItems<HeadUnitRow>('head_units', {
-    filter: { slug: { _in: want } }, fields: ['slug', 'name', 'kind', 'radio_opening', 'price'], limit: 100,
+    filter: { slug: { _in: want } }, fields: ['slug', 'name', 'kind', 'radio_opening', 'for_makes', 'price'], limit: 100,
   }).catch(() => [] as HeadUnitRow[])
+  if (factoryCarplay) {
+    // a box made for this car's make (BMW, MINI) is the only one offered there;
+    // other cars get the boxes not limited to a make; cheapest first
+    const make = (v.make ?? '').toUpperCase()
+    const makesOf = (r: HeadUnitRow) => (r.for_makes ?? '').split(',').map((m) => m.trim().toUpperCase()).filter(Boolean)
+    const streams = rows.filter((r) => r.kind === 'streaming-box' && r.price != null && pkgSlugs.includes(r.slug))
+    const own = streams.filter((r) => makesOf(r).includes(make))
+    const pick = own.length ? own : streams.filter((r) => !makesOf(r).length)
+    for (const r of pick.sort((a, b) => Number(a.price) - Number(b.price))) {
+      out.push({ slug: r.slug, kind: 'streaming', title: `Add a streaming box: ${r.name ?? r.slug}`, price: Number(r.price) })
+    }
+  }
   for (const s of wantBoxes) {
     const r = rows.find((x) => x.slug === s)
     if (r?.price != null) out.push({ slug: s, kind: 'carplay', title: `Add a CarPlay box: ${r.name ?? s}`, price: Number(r.price) })

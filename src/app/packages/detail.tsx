@@ -658,7 +658,7 @@ export default function PackageDetailScreen() {
                     ) : null}
                     {dspChoices.length ? (
                       <FilterChipGroup
-                        label={huKind === 'factory' || huKind === 'carplay'
+                        label={huKind === 'factory' || huKind === 'carplay' || huKind === 'streaming'
                           ? fullRange === false || (sysFit?.has_sub && fullRange !== true) ? "DSP (no full-range pair from this car's factory radio: a Helix corrects the signal, or a DSP with 8 inputs sums the factory feeds)" : 'DSP'
                           : huKind === 'phone' ? 'DSP (with a phone input)' : 'DSP'}
                         value={dspOk ? sku : ''}
