@@ -1379,13 +1379,15 @@ export async function fetchSystemChoices(sku: string, vehicle: Vehicle | null): 
 export type HeadUnitKind = 'factory' | 'phone' | 'carplay' | 'radio'
 export type HeadUnitOption = { slug: string; kind: HeadUnitKind; title: string; price: number }
 
-// The replacement radios picked 2026-11-13, by radio opening.
-const RADIOS_DOUBLE_DIN = ['hu-wepeculior-7in-wired-carplay', 'hu-atoto-a5l-7in']
-const RADIOS_SINGLE_DIN = ['hu-leadfan-1din-6-86in', 'hu-atoto-f7we-1din']
-
 type AccessoryRow = { slug: string; name: string | null; price: number | string | null; category?: string | null }
+type HeadUnitRow = { slug: string; name: string | null; kind: string | null; radio_opening: string | null; price: number | string | null }
 
-export async function fetchHeadUnitOptions(v: Vehicle | null): Promise<HeadUnitOption[]> {
+/** The head-unit choices for a car and a system. Radios and CarPlay boxes live in
+ * `head_units` (2026-12-02). The system's `packages.head_units` lists the radios it
+ * offers; a radio is offered where any radio fits the car (head_unit_type 'any', dash
+ * kit known) and its opening matches. The CarPlay box comes from the car: only the box
+ * made for its factory screen works (vehicles.carplay_boxes). */
+export async function fetchHeadUnitOptions(v: Vehicle | null, sku?: number | string | null): Promise<HeadUnitOption[]> {
   const out: HeadUnitOption[] = [
     { slug: 'factory', kind: 'factory', title: 'Keep the factory radio', price: 0 },
     { slug: 'phone', kind: 'phone', title: 'Use your phone, straight into the DSP', price: 0 },
@@ -1394,24 +1396,33 @@ export async function fetchHeadUnitOptions(v: Vehicle | null): Promise<HeadUnitO
   const boxSlugs = (v.carplay_boxes ?? '').split(',').map((s) => s.trim()).filter(Boolean)
   const wantBoxes = (v.factory_hu_upgrade ?? '').startsWith('carplay-module') ? boxSlugs : []
   const opening = v.radio_opening ?? ''
-  const radios = v.head_unit_type === 'any' && v.dash_kit_price != null
-    ? opening === 'double-din' ? RADIOS_DOUBLE_DIN
-      : opening === 'single-din' ? RADIOS_SINGLE_DIN
-        : opening === 'single-or-double-din' ? [...RADIOS_DOUBLE_DIN, ...RADIOS_SINGLE_DIN] : []
-    : []
-  const want = [...wantBoxes, ...radios]
+  const openings = opening === 'single-or-double-din' ? ['single-din', 'double-din'] : [opening]
+  const radioFits = v.head_unit_type === 'any' && v.dash_kit_price != null && !!opening
+  // the system's radios: packages.head_units of the package this sku belongs to
+  let radioSlugs: string[] = []
+  const pid = Math.floor((Number(sku) - 100000) / 100)
+  if (radioFits && pid > 0) {
+    const pk = await getItems<{ head_units: string[] | null }>('packages', {
+      filter: { id: { _eq: pid } }, fields: ['head_units'], limit: 1,
+    }).catch(() => [])
+    radioSlugs = pk[0]?.head_units ?? []
+  }
+  const want = [...wantBoxes, ...radioSlugs]
   if (!want.length) return out
-  const rows = await getItems<AccessoryRow>('accessories', {
-    filter: { slug: { _in: want } }, fields: ['slug', 'name', 'price'], limit: 50,
-  }).catch(() => [] as AccessoryRow[])
+  const rows = await getItems<HeadUnitRow>('head_units', {
+    filter: { slug: { _in: want } }, fields: ['slug', 'name', 'kind', 'radio_opening', 'price'], limit: 100,
+  }).catch(() => [] as HeadUnitRow[])
   for (const s of wantBoxes) {
     const r = rows.find((x) => x.slug === s)
     if (r?.price != null) out.push({ slug: s, kind: 'carplay', title: `Add a CarPlay box: ${r.name ?? s}`, price: Number(r.price) })
   }
   const kit = Number(v.dash_kit_price)
-  for (const s of radios) {
-    const r = rows.find((x) => x.slug === s)
-    if (r?.price != null) out.push({ slug: s, kind: 'radio', title: `New radio: ${r.name ?? s} (with dash kit)`, price: Number(r.price) + kit })
+  // double-DIN radios first, as before
+  for (const o of ['double-din', 'single-din'].filter((x) => openings.includes(x))) {
+    for (const s of radioSlugs) {
+      const r = rows.find((x) => x.slug === s)
+      if (r?.kind === 'radio' && r.radio_opening === o && r.price != null) out.push({ slug: s, kind: 'radio', title: `New radio: ${r.name ?? s} (with dash kit)`, price: Number(r.price) + kit })
+    }
   }
   return out
 }

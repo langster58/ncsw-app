@@ -279,7 +279,7 @@ export default function PackageDetailScreen() {
         if (!live) return
         setChoices(ch)
         const [hus, dr] = await Promise.all([
-          fetchHeadUnitOptions(v).catch(() => [] as HeadUnitOption[]),
+          fetchHeadUnitOptions(v, sku).catch(() => [] as HeadUnitOption[]),
           fetchDspRows(),
         ])
         if (!live) return
