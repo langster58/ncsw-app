@@ -777,7 +777,7 @@ function withDsps(packages: PackageRow[], monoAmps: Set<string>, remotes: Map<st
       const mine = (a: string) => a.startsWith(dsp + ' / ')
       const own = wholeCarDsps.has(dsp) ? { ...p, ...NO_AMPS }
         : frontDsps.has(dsp) ? { ...p, ...NO_AMPS, amp_sets: (p.amp_sets ?? []).filter(mine).map((a) => ['none', ...a.split(' / ').slice(1)].join(' / ')) }
-        : frontDsps.size && p.amp_sets?.some((a) => [...frontDsps].some((d) => a.startsWith(d + ' / '))) ? { ...p, amp_sets: p.amp_sets.filter((a) => ![...frontDsps].some((d) => a.startsWith(d + ' / '))) }
+        : frontDsps.size && p.amp_sets?.some((a) => [...frontDsps].some((d) => a.startsWith(d + ' / '))) ? { ...p, amp_sets: (p.amp_sets ?? []).filter((a) => ![...frontDsps].some((d) => a.startsWith(d + ' / '))) }
         : p
       variants.push({ ...own, id, dsp })
       for (const r of packageParts({ dsps, ...own }, monoAmps)) parts.push({ ...r, variant: id })
