@@ -757,19 +757,28 @@ function packageParts(p: PackageRow, monoAmps: Set<string>): Omit<VariantPart, '
 const NO_AMPS = { door_amps: null, front_sub_amps: null, sub_amps: null, whole_car_amps: null, amp_sets: null }
 /** A DSP with its own amps for every speaker, as its `onboard_amp` says. */
 const runsWholeCar = (onboardAmp: string | null | undefined) => /^whole car/i.test(onboardAmp ?? '')
+/** A DSP with its own amps for the front speakers only (`onboard_amp` starts "Front"): it takes the place of
+ * the DSP and the front amps, and the package's sets that name it ('dsp / sub amp') give the sub amp. */
+const runsFront = (onboardAmp: string | null | undefined) => /^front/i.test(onboardAmp ?? '')
 
 /** A package with a DSP chosen is what the page shows: the DSP and its remote come from
  * the customer's answers, so they are not part of the package. The id carries both. */
-function withDsps(packages: PackageRow[], monoAmps: Set<string>, remotes: Map<string, string | null>, wholeCarDsps: Set<string>) {
+function withDsps(packages: PackageRow[], monoAmps: Set<string>, remotes: Map<string, string | null>, wholeCarDsps: Set<string>, frontDsps: Set<string> = new Set()) {
   const variants: VariantRow[] = []
   const parts: VariantPart[] = []
   for (const { dsps, ...p } of packages) {
     // a DSP amp goes last, so adding one to a package does not renumber its other DSPs
-    const order = [...(dsps ?? [])].sort().sort((a, b) => Number(wholeCarDsps.has(a)) - Number(wholeCarDsps.has(b)))
+    const isAmp = (d: string) => Number(wholeCarDsps.has(d) || frontDsps.has(d))
+    const order = [...(dsps ?? [])].sort().sort((a, b) => isAmp(a) - isAmp(b))
     order.forEach((dsp, i) => {
       const id = 100000 + p.id * 100 + i
       // a DSP amp runs every speaker, so it takes the place of all the amps
-      const own = wholeCarDsps.has(dsp) ? { ...p, ...NO_AMPS } : p
+      // a front DSP amp keeps only the sets written for it, as 'none / sub amp'; every other DSP drops those sets
+      const mine = (a: string) => a.startsWith(dsp + ' / ')
+      const own = wholeCarDsps.has(dsp) ? { ...p, ...NO_AMPS }
+        : frontDsps.has(dsp) ? { ...p, ...NO_AMPS, amp_sets: (p.amp_sets ?? []).filter(mine).map((a) => ['none', ...a.split(' / ').slice(1)].join(' / ')) }
+        : frontDsps.size && p.amp_sets?.some((a) => [...frontDsps].some((d) => a.startsWith(d + ' / '))) ? { ...p, amp_sets: p.amp_sets.filter((a) => ![...frontDsps].some((d) => a.startsWith(d + ' / '))) }
+        : p
       variants.push({ ...own, id, dsp })
       for (const r of packageParts({ dsps, ...own }, monoAmps)) parts.push({ ...r, variant: id })
       parts.push({ id: -1, variant: id, role: 'dsp', part_collection: 'dsp_processors', part_slug: dsp, quantity: 1 })
@@ -797,7 +806,9 @@ function loadVariantCatalog(): Promise<VariantCatalog> {
       ])
       const mono = new Set(monoAmps.map((a) => a.slug))
       const wholeCarDsps = new Set(dsps.filter((d) => runsWholeCar(d.onboard_amp)).map((d) => d.slug))
-      const { variants, parts } = withDsps(packageRows, mono, new Map(dsps.map((d) => [d.slug, d.remote])), wholeCarDsps)
+      const frontDsps = new Set(dsps.filter((d) => runsFront(d.onboard_amp)).map((d) => d.slug))
+      const { variants, parts } = withDsps(packageRows, mono, new Map(dsps.map((d) => [d.slug, d.remote])), wholeCarDsps, frontDsps)
+      for (const d of frontDsps) wholeCarDsps.add(d)  // both kinds of DSP amp fit only some packages (fetchSystemChoices)
       const boxOptions = await twice(() => getItems<BoxOption>('box_options', { sort: ['kind', 'sort'], limit: 50 }))
       const seatLift = Number(lifts[0]?.price ?? 0)
       const installPrice = new Map<number, number>()
