@@ -632,15 +632,12 @@ type VariantRow = {
   // 'factory': tweeters go only in a factory location, no posts (the budget install)
   tweeter_mount?: string | null
   // amp choices, the standard one first; amps used together are joined with ' + '
-  door_amps?: string[] | null
-  front_sub_amps?: string[] | null
-  sub_amps?: string[] | null
   // one amp for the front speakers and the subs: picked in place of both
   whole_car_amps?: string[] | null
-  // complete matched sets, 'front amps / sub amp'; where filled, the customer picks a
-  // set, and the door, sub and whole-car columns are not used
+  // complete matched sets, 'front amps / sub amp / front sub amp', read from the package's
+  // shared ladder (amp_ladders); the customer picks a set
   amp_sets?: string[] | null
-  // the shared amp ladder (amp_ladders) this package points to; its steps replace amp_sets
+  // the shared amp ladder (amp_ladders) this package points to
   amp_ladder?: number | null
   body_types: string[] | null
   bass_places: string[] | null
@@ -717,11 +714,6 @@ type PackageRow = Omit<VariantRow, 'dsp'> & {
   front_sub_quantity: number | null
   subwoofer: string | null
   subwoofer_quantity: number | null
-  // amps are lists of choices, the standard one first; amps used together are one
-  // choice, joined with ' + '. Empty where another of the package's amps does that job.
-  door_amps: string[] | null
-  front_sub_amps: string[] | null
-  sub_amps: string[] | null
   materials: string[] | null
 }
 
@@ -746,7 +738,7 @@ function packageParts(p: PackageRow, monoAmps: Set<string>): Omit<VariantPart, '
   add('wideband', 'wideband_drivers', p.wideband)
   add('front_sub', 'subwoofers', p.front_sub, p.front_sub_quantity)
   add('subwoofer', 'subwoofers', p.subwoofer, p.subwoofer_quantity)
-  for (const choices of setsCoverFrontSub(p.amp_sets) ? [p.amp_sets] : p.amp_sets?.length ? [p.amp_sets, p.front_sub_amps] : [p.door_amps, p.front_sub_amps, p.sub_amps]) {
+  for (const choices of p.amp_sets?.length ? [p.amp_sets] : []) {
     for (const slug of ampSlugs(choices?.[0] ?? '')) {
       if (monoAmps.has(slug)) add('mono_amp', 'mono_amps', slug)
       else add('multichannel_amp', 'multichannel_amps', slug)
@@ -756,7 +748,7 @@ function packageParts(p: PackageRow, monoAmps: Set<string>): Omit<VariantPart, '
   return out
 }
 
-const NO_AMPS = { door_amps: null, front_sub_amps: null, sub_amps: null, whole_car_amps: null, amp_sets: null }
+const NO_AMPS = { whole_car_amps: null, amp_sets: null }
 /** A DSP with its own amps for every speaker, as its `onboard_amp` says. */
 const runsWholeCar = (onboardAmp: string | null | undefined) => /^whole car/i.test(onboardAmp ?? '')
 /** A DSP with its own amps for the front speakers only (`onboard_amp` starts "Front"): it takes the place of
@@ -808,12 +800,9 @@ function loadVariantCatalog(): Promise<VariantCatalog> {
         twice(() => getItems<EnclosureFit>('enclosure_fits', { limit: -1 })),
         twice(() => getItems<InstallTypeRow>('install_types', { filter: { slug: { _eq: 'truck-seat-lift' } }, fields: ['id', 'slug', 'price'], limit: 1 })),
       ])
-      // a package's amp choices come from its shared ladder; its own amp_sets is the fallback
+      // a package's amp choices are the steps of its shared ladder
       const ladderSteps = new Map(ladders.map((l) => [l.id, l.steps]))
-      const packageRows = rawPackageRows.map((p) => {
-        const steps = p.amp_ladder != null ? ladderSteps.get(p.amp_ladder) : null
-        return steps?.length ? { ...p, amp_sets: steps } : p
-      })
+      const packageRows = rawPackageRows.map((p) => ({ ...p, amp_sets: (p.amp_ladder != null ? ladderSteps.get(p.amp_ladder) : null) ?? null }))
       const mono = new Set(monoAmps.map((a) => a.slug))
       const wholeCarDsps = new Set(dsps.filter((d) => runsWholeCar(d.onboard_amp)).map((d) => d.slug))
       const frontDsps = new Set(dsps.filter((d) => runsFront(d.onboard_amp)).map((d) => d.slug))
@@ -835,7 +824,7 @@ function loadVariantCatalog(): Promise<VariantCatalog> {
       }
       // every amp a package can be built with, not only the standard one
       for (const v of variants) {
-        for (const key of ['door_amps', 'front_sub_amps', 'sub_amps', 'whole_car_amps', 'amp_sets'] as const) {
+        for (const key of ['whole_car_amps', 'amp_sets'] as const) {
           for (const slug of (v[key] ?? []).flatMap(ampSlugs)) {
             const collection = mono.has(slug) ? 'mono_amps' : 'multichannel_amps'
             slugs.set(collection, (slugs.get(collection) ?? new Set<string>()).add(slug))
@@ -863,10 +852,10 @@ const roleRank = (role: string) => { const i = ROLE_ORDER.indexOf(role); return 
 
 export type AmpJob = 'door' | 'front_sub' | 'sub'
 const AMP_JOBS = [
-  { job: 'door', key: 'door_amps', label: 'Front amplifier' },
-  { job: 'front_sub', key: 'front_sub_amps', label: 'Front sub amplifier' },
-  { job: 'sub', key: 'sub_amps', label: 'Sub amplifier' },
-] as const satisfies readonly { job: AmpJob; key: keyof VariantRow; label: string }[]
+  { job: 'door', label: 'Front amplifier' },
+  { job: 'front_sub', label: 'Front sub amplifier' },
+  { job: 'sub', label: 'Sub amplifier' },
+] as const satisfies readonly { job: AmpJob; label: string }[]
 
 /** One amp a job can use. `slug` is the choice as the package stores it; `price` is
  * all of its amps together. */
@@ -884,12 +873,12 @@ export type AmpChoice = { job: AmpJob; label: string; options: AmpOption[] }
  * price on file is not offered; a job whose standard amp has none offers nothing. */
 function ampChoices(cat: VariantCatalog, v: VariantRow): AmpChoice[] {
   const sets = v.amp_sets?.length ? v.amp_sets : null
-  return AMP_JOBS.flatMap(({ job, key, label: jobLabel }): AmpChoice[] => {
+  return AMP_JOBS.flatMap(({ job, label: jobLabel }): AmpChoice[] => {
     if (sets && job === 'sub') return []
     if (job === 'front_sub' && setsCoverFrontSub(sets)) return []
     const label = sets && job === 'door' ? 'Amplifiers' : jobLabel
     const whole = job === 'door' && !sets ? v.whole_car_amps ?? [] : []
-    const options = [...((sets && job === 'door' ? sets : v[key]) ?? []), ...whole].map((slug): AmpOption | null => {
+    const options = [...(sets && job === 'door' ? sets : []), ...whole].map((slug): AmpOption | null => {
       const counts = new Map<string, number>()
       for (const a of ampSlugs(slug)) counts.set(a, (counts.get(a) ?? 0) + 1)
       const [, subAmp, frontSubAmp] = slug.split(' / ')
