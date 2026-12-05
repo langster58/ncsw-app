@@ -640,6 +640,8 @@ type VariantRow = {
   // complete matched sets, 'front amps / sub amp'; where filled, the customer picks a
   // set, and the door, sub and whole-car columns are not used
   amp_sets?: string[] | null
+  // the shared amp ladder (amp_ladders) this package points to; its steps replace amp_sets
+  amp_ladder?: number | null
   body_types: string[] | null
   bass_places: string[] | null
 }
@@ -794,9 +796,11 @@ function withDsps(packages: PackageRow[], monoAmps: Set<string>, remotes: Map<st
 function loadVariantCatalog(): Promise<VariantCatalog> {
   if (!variantCatalog) {
     variantCatalog = (async () => {
-      const [packageRows, monoAmps, dsps, systems, enclosures, fits, lifts] = await Promise.all([
+      const [rawPackageRows, ladders, monoAmps, dsps, systems, enclosures, fits, lifts] = await Promise.all([
         // every variant and part: a cap here silently drops systems once the catalog grows
         twice(() => getItems<PackageRow>('packages', { sort: ['id'], limit: -1 })),
+        // amp ladders are stored once and shared; a package points to its ladder (2026-12-05)
+        twice(() => getItems<{ id: number; steps: string[] | null }>('amp_ladders', { fields: ['id', 'steps'], limit: -1 })),
         twice(() => getItems<{ slug: string }>('mono_amps', { fields: ['slug'], limit: -1 })),
         twice(() => getItems<{ slug: string; remote: string | null; onboard_amp: string | null }>('dsp_processors', { fields: ['slug', 'remote', 'onboard_amp'], limit: 50 })),
         twice(() => getItems<{ id: number; install_price: number | string | null }>('systems', { limit: 100 })),
@@ -804,6 +808,12 @@ function loadVariantCatalog(): Promise<VariantCatalog> {
         twice(() => getItems<EnclosureFit>('enclosure_fits', { limit: -1 })),
         twice(() => getItems<InstallTypeRow>('install_types', { filter: { slug: { _eq: 'truck-seat-lift' } }, fields: ['id', 'slug', 'price'], limit: 1 })),
       ])
+      // a package's amp choices come from its shared ladder; its own amp_sets is the fallback
+      const ladderSteps = new Map(ladders.map((l) => [l.id, l.steps]))
+      const packageRows = rawPackageRows.map((p) => {
+        const steps = p.amp_ladder != null ? ladderSteps.get(p.amp_ladder) : null
+        return steps?.length ? { ...p, amp_sets: steps } : p
+      })
       const mono = new Set(monoAmps.map((a) => a.slug))
       const wholeCarDsps = new Set(dsps.filter((d) => runsWholeCar(d.onboard_amp)).map((d) => d.slug))
       const frontDsps = new Set(dsps.filter((d) => runsFront(d.onboard_amp)).map((d) => d.slug))
