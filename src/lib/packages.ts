@@ -675,6 +675,9 @@ type EnclosureRow = {
   body_types: string[] | null; takes_box_options: boolean | null
   /** seat lift this box is built for (in); unset = the vehicle's stored lift (Brett, 2026-12-06: the lift belongs to the box) */
   seat_lift_in?: number | string | null
+  /** deepest sub this box takes (in) when its subs fire forward and their depth runs back into the box; unset = depth
+   * is checked against the box height (subs firing up or down) */
+  max_depth_in?: number | string | null
 }
 type EnclosureFit = { enclosure: string; make: string; model: string; series: string | null; body_type: string; year_from: number; year_to: number }
 
@@ -1171,8 +1174,13 @@ function installOptions(cat: VariantCatalog, v: VariantRow, vehicle: SeatFacts |
       if (underseat && vehicle) {
         // the box's own lift if it has one, else the vehicle's; a box that fits without lifting the seat needs no lift (Brett, 2026-11-29)
         const liftIn = e.seat_lift_in == null ? Number(vehicle.rear_seat_lift_in ?? 0) : Number(e.seat_lift_in)
-        if (!underseatFits({ ...vehicle, substage_height_in: unliftedH + liftIn }, Number(size), count, usDepth, usMin)) continue
-        boxLift = underseatFits({ ...vehicle, substage_height_in: unliftedH }, Number(size), count, usDepth, usMin) ? 0 : cat.seatLift
+        const forward = e.max_depth_in != null
+        if (forward && usDepth != null && usDepth > Number(e.max_depth_in)) continue
+        const depthCheck = forward ? null : usDepth
+        if (!underseatFits({ ...vehicle, substage_height_in: unliftedH + liftIn }, Number(size), count, depthCheck, usMin)) continue
+        // a box built for a lift is sold with it; otherwise the lift is added only when the box does not fit without it
+        boxLift = e.seat_lift_in != null ? (liftIn > 0 ? cat.seatLift : 0)
+          : underseatFits({ ...vehicle, substage_height_in: unliftedH }, Number(size), count, depthCheck, usMin) ? 0 : cat.seatLift
       }
       const name = !seatOut ? e.name : slug === 'behind-seat' ? 'Box where the seat comes out' : slug === 'behind-seat-ported' ? 'Ported box where the seat comes out' : e.name
       const takesBoxOptions = !!e.takes_box_options
