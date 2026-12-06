@@ -673,6 +673,8 @@ type EnclosureRow = {
   slug: string; name: string | null; alignment: string | null; price: number | string | null; place: string | null; fit: string | null
   subwoofers: string[] | null; driver_size: string | null; driver_count: number | null; volume_ft3: number | string | null
   body_types: string[] | null; takes_box_options: boolean | null
+  /** seat lift this box is built for (in); unset = the vehicle's stored lift (Brett, 2026-12-06: the lift belongs to the box) */
+  seat_lift_in?: number | string | null
 }
 type EnclosureFit = { enclosure: string; make: string; model: string; series: string | null; body_type: string; year_from: number; year_to: number }
 
@@ -1138,14 +1140,11 @@ function installOptions(cat: VariantCatalog, v: VariantRow, vehicle: SeatFacts |
   for (const slug of bassPlaces(cat, v, vehicle, Number(size), count, depthIn)) {
     if (vehicle && !pairOf18sFits(slug, vehicle, Number(size), count, needFt3)) continue
     let lift = 0
-    if ((slug === 'underseat' || slug === 'underseat-ported') && vehicle) {
-      const depth = subRow?.mounting_depth_in == null ? null : Number(subRow.mounting_depth_in)
-      const minFt3 = v.sealed_box_min_ft3 == null ? null : Number(v.sealed_box_min_ft3)
-      if (!underseatFits(vehicle, Number(size), count, depth, minFt3)) continue
-      // the stored height has the seat lifted; a box that does not fit without it needs the lift (Brett, 2026-11-29)
-      const unlifted = { ...vehicle, substage_height_in: Number(vehicle.substage_height_in) - Number(vehicle.rear_seat_lift_in ?? 0) }
-      if (!underseatFits(unlifted, Number(size), count, depth, minFt3)) lift = cat.seatLift
-    }
+    // under the seat the lift belongs to the box (Brett, 2026-12-06), so fit and lift are checked per box below
+    const underseat = (slug === 'underseat' || slug === 'underseat-ported') && !!vehicle
+    const usDepth = subRow?.mounting_depth_in == null ? null : Number(subRow.mounting_depth_in)
+    const usMin = v.sealed_box_min_ft3 == null ? null : Number(v.sealed_box_min_ft3)
+    const unliftedH = vehicle ? Number(vehicle.substage_height_in) - Number(vehicle.rear_seat_lift_in ?? 0) : 0
     if ((slug === 'behind-seat' || slug === 'behind-seat-ported') && vehicle) {
       const depth = subRow?.mounting_depth_in == null ? null : Number(subRow.mounting_depth_in)
       if (!behindSeatFits(vehicle, Number(size), count, depth, needFt3, slug === 'behind-seat-ported')) continue
@@ -1168,10 +1167,17 @@ function installOptions(cat: VariantCatalog, v: VariantRow, vehicle: SeatFacts |
     for (const e of cat.enclosures) {
       if (e.fit !== 'measured' || e.place !== slug || !enclosureTakes(e, alignment, sub.part_slug, Number(size), count, needFt3)) continue
       if (vehicle?.body_type && !(e.body_types ?? []).includes(vehicle.body_type)) continue
+      let boxLift = lift
+      if (underseat && vehicle) {
+        // the box's own lift if it has one, else the vehicle's; a box that fits without lifting the seat needs no lift (Brett, 2026-11-29)
+        const liftIn = e.seat_lift_in == null ? Number(vehicle.rear_seat_lift_in ?? 0) : Number(e.seat_lift_in)
+        if (!underseatFits({ ...vehicle, substage_height_in: unliftedH + liftIn }, Number(size), count, usDepth, usMin)) continue
+        boxLift = underseatFits({ ...vehicle, substage_height_in: unliftedH }, Number(size), count, usDepth, usMin) ? 0 : cat.seatLift
+      }
       const name = !seatOut ? e.name : slug === 'behind-seat' ? 'Box where the seat comes out' : slug === 'behind-seat-ported' ? 'Ported box where the seat comes out' : e.name
       const takesBoxOptions = !!e.takes_box_options
       const large = takesBoxOptions && largeBox
-      out.push({ slug, title: `${name ?? slug}${lift ? ', seat lifted' : ''}`, price: Number(e.price) + lift + (large ? largeBoxBaseExtra(cat) : 0), takesBoxOptions, largeBox: large })
+      out.push({ slug, title: `${name ?? slug}${boxLift ? ', seat lifted' : ''}`, price: Number(e.price) + boxLift + (large ? largeBoxBaseExtra(cat) : 0), takesBoxOptions, largeBox: large })
     }
   }
   // the boxes a maker built for this very vehicle
