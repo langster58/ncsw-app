@@ -101,6 +101,8 @@ export type Vehicle = {
   // one of the 15 body types; packages list the ones they are built for
   body_type?: string | null
   substage_not_offered_reason?: string | null
+  // Under-seat sub stage price is an estimate for this truck; the page shows this note (Brett, 2026-12-06).
+  substage_estimate_note?: string | null
   // Trucks only. `substage_topologies` lists the enclosure types the truck
   // takes; the four figures below are what lanefit.py judged the cut-the-body
   // installs on (wall to cut, wall depth for a motor in the cab, height under
@@ -170,7 +172,7 @@ const VEHICLE_FIELDS = [
   'vehicle_category', 'segment', 'cab_type', 'cab_type_name',
   'luggage_volume_cuft', 'acoustic_volume_cuft',
   'boot_width_in', 'boot_height_in', 'boot_depth_in',
-  'substage_not_offered', 'substage_not_offered_reason', 'body_type',
+  'substage_not_offered', 'substage_not_offered_reason', 'substage_estimate_note', 'body_type',
   'substage_blowthrough_option', 'substage_ib_bed_option',
   'truck_wall_width_in', 'truck_wall_height_in', 'truck_ib_wall_depth_in', 'truck_floor_ib_height_in',
   'substage_lane', 'substage_width_in', 'substage_depth_in', 'substage_height_in', 'rear_seat_lift_in', 'substage_pockets', 'cab_format',

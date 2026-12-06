@@ -85,6 +85,7 @@ export interface Vehicles {
   substage_floor_option: string | null
   substage_not_offered: boolean
   substage_not_offered_reason: string | null
+  substage_estimate_note: string | null
   substage_width_in: number | null
   substage_depth_in: number | null
   substage_height_in: number | null

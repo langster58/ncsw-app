@@ -365,8 +365,10 @@ export default function PackageDetailScreen() {
     ? boxOptionPrice(materials.find((m) => m.label === material), largeBox) + boxOptionPrice(finishes.find((f) => f.label === finish), largeBox)
     : 0
   const subStageN = option ? option.price + boxExtra : null
+  // under-seat boxes in some trucks are priced as an estimate until the truck is seen (Brett, 2026-12-06)
+  const estimateNote = option && option.slug.startsWith('underseat') ? vehicle?.substage_estimate_note ?? null : null
   const subStageLabel = option
-    ? `Bass installed: ${option.title}${option.takesBoxOptions && material && finish ? ` (${material}, ${finish.toLowerCase()})` : ''}`
+    ? `Bass installed: ${option.title}${option.takesBoxOptions && material && finish ? ` (${material}, ${finish.toLowerCase()})` : ''}${estimateNote ? ' (estimate)' : ''}`
     : ''
   // ---- head unit and DSP ---------------------------------------------------
   const huOpt = huOpts.find((o) => o.slug === hu) ?? huOpts[0] ?? null
@@ -789,6 +791,11 @@ export default function PackageDetailScreen() {
                       ? { label: 'Total, installed & tuned', value: money(installedN) }
                       : { label: 'Parts total', value: money(partsN) }}
                   />
+                  {estimateNote && installedN != null ? (
+                    <Text style={{ fontFamily: fonts.body, fontSize: smallSize, color: colors.gray, marginTop: 8, maxWidth: 560 } as any}>
+                      {estimateNote}
+                    </Text>
+                  ) : null}
                 </View>
               </PdpSection>
 
