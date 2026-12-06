@@ -145,8 +145,11 @@ export type Vehicle = {
   // Head unit facts (2026-11-12/13 dash-kit and CarPlay work): what the dash
   // allows, the radio opening, the dash kit's price, the factory radio's CarPlay
   // status and the CarPlay box(es) picked for its screen (accessories slugs).
+  // The dash kit is a part (dash_kits, 2026-12-06): the vehicle points to it and
+  // dash_kit_price is filled from that row's price when the vehicle is read.
   head_unit_type?: string | null
   radio_opening?: string | null
+  dash_kit_part?: { price?: number | string | null } | null
   dash_kit_price?: number | string | null
   factory_hu_upgrade?: string | null
   carplay_boxes?: string | null
@@ -172,10 +175,15 @@ const VEHICLE_FIELDS = [
   'truck_wall_width_in', 'truck_wall_height_in', 'truck_ib_wall_depth_in', 'truck_floor_ib_height_in',
   'substage_lane', 'substage_width_in', 'substage_depth_in', 'substage_height_in', 'rear_seat_lift_in', 'substage_pockets', 'cab_format',
   'dash', 'sail', 'truck_rear_floor_ib_option',
-  'head_unit_type', 'radio_opening', 'dash_kit_price', 'factory_hu_upgrade', 'carplay_boxes', 'no_door_woofer_location',
+  'head_unit_type', 'radio_opening', 'dash_kit_part.price', 'factory_hu_upgrade', 'carplay_boxes', 'no_door_woofer_location',
   'rear_seat_fold', 'rear_seat_ski_pass', 'factory_tweeter',
   'factory_audio_system', 'branded_system_name',
 ]
+
+/** The dash kit's price, read from the kit the vehicle points to (dash_kits). */
+function withKitPrice<T extends Vehicle>(rows: T[]): T[] {
+  return rows.map((r) => ({ ...r, dash_kit_price: r.dash_kit_part?.price ?? null }))
+}
 
 /** Customer-facing names for the powertrain codes stored on vehicles. */
 export const POWERTRAIN_LABEL: Record<string, string> = {
@@ -234,12 +242,12 @@ export function engineLabel(key: string): string {
 /** Every row for a year+make+model. The picker derives its remaining steps
  * (series, cab, trim) from this one result instead of a request per step. */
 export async function fetchVehicleRows(year: string, make: string, model: string): Promise<Vehicle[]> {
-  return getItems<Vehicle>('vehicles', {
+  return withKitPrice(await getItems<Vehicle>('vehicles', {
     filter: { year: { _eq: year }, make: { _eq: make }, model: { _eq: model } },
     fields: VEHICLE_FIELDS,
     sort: ['series', 'cab_type_name', 'trim', 'powertrain'],
     limit: 500,
-  })
+  }))
 }
 
 /** "2019 Chevrolet Silverado 2500HD" — series joins the name when present. */
@@ -627,8 +635,8 @@ type VariantRow = {
   sub_stage: string | null
   sealed_box_min_ft3: number | string | null
   dsp: string | null
-  // this variant's own base install price, over the system's (the budget versions)
-  install_price?: number | string | null
+  // an install_types slug whose price replaces the system's base install (the budget versions)
+  base_install?: string | null
   // 'factory': tweeters go only in a factory location, no posts (the budget install)
   tweeter_mount?: string | null
   // amp choices, the standard one first; amps used together are joined with ' + '
@@ -672,7 +680,8 @@ type EnclosureFit = { enclosure: string; make: string; model: string; series: st
  * a ported 18 and the like): $20 more base and the box_options add_price_large add-ons
  * (Brett, 2026-11-27 sealed, 2026-11-28 ported; design/PRICES.md). */
 export const LARGE_BOX_FT3 = 4
-const LARGE_BOX_BASE_EXTRA = 20
+// the $20 is the box_options row of kind 'large-box-base' (moved out of the code 2026-12-06)
+const largeBoxBaseExtra = (cat: VariantCatalog) => Number(cat.boxOptions.find((o) => o.kind === 'large-box-base')?.add_price ?? 0)
 
 /** The add-on for a box material or finish, at the big-box rate when it applies. */
 export function boxOptionPrice(o: BoxOption | undefined, large: boolean): number {
@@ -685,6 +694,8 @@ type VariantCatalog = {
   parts: Map<number, VariantPart[]>
   rows: Map<string, PartRow>
   installPrice: Map<number, number>
+  // install_types prices by slug (the budget base install points here)
+  installTypePrice: Map<string, number>
   seatLift: number
   boxOptions: BoxOption[]
   enclosures: EnclosureRow[]
@@ -798,7 +809,7 @@ function loadVariantCatalog(): Promise<VariantCatalog> {
         twice(() => getItems<{ id: number; install_price: number | string | null }>('systems', { limit: 100 })),
         twice(() => getItems<EnclosureRow>('enclosures', { limit: -1 })),
         twice(() => getItems<EnclosureFit>('enclosure_fits', { limit: -1 })),
-        twice(() => getItems<InstallTypeRow>('install_types', { filter: { slug: { _eq: 'truck-seat-lift' } }, fields: ['id', 'slug', 'price'], limit: 1 })),
+        twice(() => getItems<InstallTypeRow>('install_types', { fields: ['id', 'slug', 'price'], limit: -1 })),
       ])
       // a package's amp choices are the steps of its shared ladder
       const ladderSteps = new Map(ladders.map((l) => [l.id, l.steps]))
@@ -809,7 +820,8 @@ function loadVariantCatalog(): Promise<VariantCatalog> {
       const { variants, parts } = withDsps(packageRows, mono, new Map(dsps.map((d) => [d.slug, d.remote])), wholeCarDsps, frontDsps)
       for (const d of frontDsps) wholeCarDsps.add(d)  // both kinds of DSP amp fit only some packages (fetchSystemChoices)
       const boxOptions = await twice(() => getItems<BoxOption>('box_options', { sort: ['kind', 'sort'], limit: 50 }))
-      const seatLift = Number(lifts[0]?.price ?? 0)
+      const seatLift = Number(lifts.find((l) => l.slug === 'truck-seat-lift')?.price ?? 0)
+      const installTypePrice = new Map(lifts.filter((l) => l.price != null).map((l) => [l.slug, Number(l.price)]))
       const installPrice = new Map<number, number>()
       for (const s of systems) if (s.install_price != null) installPrice.set(s.id, Number(s.install_price))
       const byVariant = new Map<number, VariantPart[]>()
@@ -838,7 +850,7 @@ function loadVariantCatalog(): Promise<VariantCatalog> {
           for (const r of found) rows.set(partKey(collection, r.slug), r)
         }),
       )
-      return { variants, parts: byVariant, rows, installPrice, seatLift, boxOptions, enclosures, fits, monoAmps: mono, wholeCarDsps }
+      return { variants, parts: byVariant, rows, installPrice, installTypePrice, seatLift, boxOptions, enclosures, fits, monoAmps: mono, wholeCarDsps }
     })()
     variantCatalog.catch(() => { variantCatalog = null })
   }
@@ -1159,7 +1171,7 @@ function installOptions(cat: VariantCatalog, v: VariantRow, vehicle: SeatFacts |
       const name = !seatOut ? e.name : slug === 'behind-seat' ? 'Box where the seat comes out' : slug === 'behind-seat-ported' ? 'Ported box where the seat comes out' : e.name
       const takesBoxOptions = !!e.takes_box_options
       const large = takesBoxOptions && largeBox
-      out.push({ slug, title: `${name ?? slug}${lift ? ', seat lifted' : ''}`, price: Number(e.price) + lift + (large ? LARGE_BOX_BASE_EXTRA : 0), takesBoxOptions, largeBox: large })
+      out.push({ slug, title: `${name ?? slug}${lift ? ', seat lifted' : ''}`, price: Number(e.price) + lift + (large ? largeBoxBaseExtra(cat) : 0), takesBoxOptions, largeBox: large })
     }
   }
   // the boxes a maker built for this very vehicle
@@ -1171,9 +1183,9 @@ function installOptions(cat: VariantCatalog, v: VariantRow, vehicle: SeatFacts |
   return out
 }
 
-/** The base install price: the variant's own (the budget versions), else its system's. */
+/** The base install price: the install_types row the variant points to (the budget versions), else its system's. */
 function baseInstall(cat: VariantCatalog, v: VariantRow): number | undefined {
-  if (v.install_price != null) return Number(v.install_price)
+  if (v.base_install) return cat.installTypePrice.get(v.base_install)
   return v.system == null ? undefined : cat.installPrice.get(v.system)
 }
 
@@ -1577,7 +1589,7 @@ export async function fetchVehicleById(vehicleId: string): Promise<VehicleDetail
     ],
     limit: 1,
   })
-  return rows[0] ?? null
+  return withKitPrice(rows)[0] ?? null
 }
 
 // ------------------------------------------------ factory audio (picker step)
