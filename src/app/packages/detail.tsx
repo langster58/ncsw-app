@@ -368,7 +368,7 @@ export default function PackageDetailScreen() {
   // under-seat boxes in some trucks are priced as an estimate until the truck is seen (Brett, 2026-12-06)
   const estimateNote = option && option.slug.startsWith('underseat') ? vehicle?.substage_estimate_note ?? null : null
   const subStageLabel = option
-    ? `Bass installed: ${option.title}${option.takesBoxOptions && material && finish ? ` (${material}, ${finish.toLowerCase()})` : ''}${estimateNote ? ' (estimate)' : ''}`
+    ? `Bass installed: ${option.title}${option.takesBoxOptions && material && finish ? ` (${material}, ${finish.toLowerCase()})` : ''}${estimateNote ? ' (inspection required)' : ''}`
     : ''
   // ---- head unit and DSP ---------------------------------------------------
   const huOpt = huOpts.find((o) => o.slug === hu) ?? huOpts[0] ?? null
