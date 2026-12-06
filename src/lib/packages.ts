@@ -801,6 +801,55 @@ function withDsps(packages: PackageRow[], monoAmps: Set<string>, remotes: Map<st
   return { variants, parts }
 }
 
+type FrontStageRow = { id: number; kind: string | null; front_set: string | null; midbass: string | null; midrange: string | null; tweeter: string | null; wideband: string | null; tweeter_mount: string | null; base_install: string | null; body_types: string[] | null }
+type SubStageRow = { id: number; subwoofer: string | null; subwoofer_quantity: number | null; bass_installation: string | null; sealed_box_min_ft3: number | string | null; bass_places: string[] | null; materials: string[] | null; body_types: string[] | null }
+type FrontSubStageRow = { id: number; front_sub: string | null; front_sub_quantity: number | null }
+type SystemVersionRow = { id: number; system: number; front_stage: number; sub_stage: number; front_sub_stage: number | null; amp_ladder: number | null; dsp_set: number | null }
+
+/** Every version the systems offer, as packages. Each part and design choice is stored once
+ * (2026-12-06): a version only points to its front speaker set (front_stages), rear sub stage
+ * (sub_stages), front subs (front_sub_stages), amp ladder and DSP list (dsp_sets). It is built
+ * for the bodies its system, front set and sub stage all suit. The version id is the old
+ * packages id, so links and skus stay the same. */
+async function loadPackageRows(): Promise<PackageRow[]> {
+  const [versions, fronts, subs, frontSubs, dspSets, systems] = await Promise.all([
+    getItems<SystemVersionRow>('system_versions', { sort: ['id'], limit: -1 }),
+    getItems<FrontStageRow>('front_stages', { limit: -1 }),
+    getItems<SubStageRow>('sub_stages', { limit: -1 }),
+    getItems<FrontSubStageRow>('front_sub_stages', { limit: -1 }),
+    getItems<{ id: number; dsps: string[] | null }>('dsp_sets', { limit: -1 }),
+    getItems<{ id: number; body_types: string[] | null; head_units: string[] | null }>('systems', { fields: ['id', 'body_types', 'head_units'], limit: -1 }),
+  ])
+  const byId = <T extends { id: number }>(rows: T[]) => new Map(rows.map((r) => [r.id, r]))
+  const F = byId(fronts), S = byId(subs), FS = byId(frontSubs), D = byId(dspSets), SY = byId(systems)
+  const out: PackageRow[] = []
+  for (const v of versions) {
+    const f = F.get(v.front_stage), s = S.get(v.sub_stage), sys = SY.get(v.system)
+    // a version whose pieces cannot all be read is left out rather than shown half-built
+    if (!f || !s || !sys) continue
+    const fs = v.front_sub_stage != null ? FS.get(v.front_sub_stage) ?? null : null
+    if (v.front_sub_stage != null && !fs) continue
+    const fBodies = new Set(f.body_types ?? []), sBodies = new Set(s.body_types ?? [])
+    out.push({
+      id: v.id,
+      system: v.system,
+      // a two-way in a system with front subs is the two-way-front-sub front stage
+      front_stage: f.kind === 'two-way' && fs ? 'two-way-front-sub' : f.kind,
+      front_set: f.front_set, midbass: f.midbass, midrange: f.midrange, tweeter: f.tweeter, wideband: f.wideband,
+      tweeter_mount: f.tweeter_mount, base_install: f.base_install,
+      sub_stage: s.subwoofer ? `${s.subwoofer_quantity}x ${s.subwoofer}` : null,
+      subwoofer: s.subwoofer, subwoofer_quantity: s.subwoofer_quantity, bass_installation: s.bass_installation,
+      sealed_box_min_ft3: s.sealed_box_min_ft3, bass_places: s.bass_places, materials: s.materials,
+      front_sub: fs?.front_sub ?? null, front_sub_quantity: fs?.front_sub_quantity ?? null,
+      body_types: (sys.body_types ?? []).filter((b) => fBodies.has(b) && sBodies.has(b)),
+      dsps: (v.dsp_set != null ? D.get(v.dsp_set)?.dsps : null) ?? null,
+      amp_ladder: v.amp_ladder,
+      whole_car_amps: null,
+    })
+  }
+  return out
+}
+
 /** Every package, its parts, and the catalog row behind each part. Small
  * (tens of variants), so it is read once per page load and reused. */
 function loadVariantCatalog(): Promise<VariantCatalog> {
@@ -808,7 +857,8 @@ function loadVariantCatalog(): Promise<VariantCatalog> {
     variantCatalog = (async () => {
       const [rawPackageRows, ladders, monoAmps, dsps, systems, enclosures, fits, lifts] = await Promise.all([
         // every variant and part: a cap here silently drops systems once the catalog grows
-        twice(() => getItems<PackageRow>('packages', { sort: ['id'], limit: -1 })),
+        // every version a system offers, built from the shared sets it points to (2026-12-06)
+        twice(() => loadPackageRows()),
         // amp ladders are stored once and shared; a package points to its ladder (2026-12-05)
         twice(() => getItems<{ id: number; steps: string[] | null }>('amp_ladders', { fields: ['id', 'steps'], limit: -1 })),
         twice(() => getItems<{ slug: string }>('mono_amps', { fields: ['slug'], limit: -1 })),
@@ -1412,7 +1462,7 @@ type AccessoryRow = { slug: string; name: string | null; price: number | string 
 type HeadUnitRow = { slug: string; name: string | null; kind: string | null; radio_opening: string | null; for_makes: string | null; price: number | string | null }
 
 /** The head-unit choices for a car and a system. Radios and CarPlay boxes live in
- * `head_units` (2026-12-02). The system's `packages.head_units` lists the radios it
+ * `head_units` (2026-12-02). The system's `systems.head_units` lists the radios it
  * offers; a radio is offered where any radio fits the car (head_unit_type 'any', dash
  * kit known) and its opening matches. The CarPlay box comes from the car: only the box
  * made for its factory screen works (vehicles.carplay_boxes). */
@@ -1427,16 +1477,17 @@ export async function fetchHeadUnitOptions(v: Vehicle | null, sku?: number | str
   const opening = v.radio_opening ?? ''
   const openings = opening === 'single-or-double-din' ? ['single-din', 'double-din'] : [opening]
   const radioFits = v.head_unit_type === 'any' && v.dash_kit_price != null && !!opening
-  // the system's radios: packages.head_units of the package this sku belongs to
+  // the system's radios: systems.head_units of the system this sku's version belongs to
   // streaming boxes plug into factory CarPlay, so only cars that have it get them
   const factoryCarplay = (v.factory_hu_upgrade ?? '').startsWith('factory-carplay')
   let pkgSlugs: string[] = []
   const pid = Math.floor((Number(sku) - 100000) / 100)
   if ((radioFits || factoryCarplay) && pid > 0) {
-    const pk = await getItems<{ head_units: string[] | null }>('packages', {
-      filter: { id: { _eq: pid } }, fields: ['head_units'], limit: 1,
+    // the radios a system offers are stored once on the system (2026-12-06)
+    const pk = await getItems<{ system: { head_units: string[] | null } | null }>('system_versions', {
+      filter: { id: { _eq: pid } }, fields: ['system.head_units'], limit: 1,
     }).catch(() => [])
-    pkgSlugs = pk[0]?.head_units ?? []
+    pkgSlugs = pk[0]?.system?.head_units ?? []
   }
   const radioSlugs = radioFits ? pkgSlugs : []
   const want = [...wantBoxes, ...pkgSlugs]
