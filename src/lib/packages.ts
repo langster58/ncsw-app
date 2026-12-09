@@ -639,6 +639,8 @@ type VariantRow = {
   dsp: string | null
   // an install_types slug whose price replaces the system's base install (the budget versions)
   base_install?: string | null
+  // an install_types slug whose price replaces the trunk wall mount (trunk-ib) enclosure price (the budget versions)
+  trunk_baffle_install?: string | null
   // 'factory': tweeters go only in a factory location, no posts (the budget install)
   tweeter_mount?: string | null
   // amp choices, the standard one first; amps used together are joined with ' + '
@@ -801,7 +803,7 @@ function withDsps(packages: PackageRow[], monoAmps: Set<string>, remotes: Map<st
   return { variants, parts }
 }
 
-type FrontStageRow = { id: number; kind: string | null; front_set: string | null; midbass: string | null; midrange: string | null; tweeter: string | null; wideband: string | null; tweeter_mount: string | null; base_install: string | null; body_types: string[] | null }
+type FrontStageRow = { id: number; kind: string | null; front_set: string | null; midbass: string | null; midrange: string | null; tweeter: string | null; wideband: string | null; tweeter_mount: string | null; base_install: string | null; trunk_baffle_install?: string | null; body_types: string[] | null }
 type SubStageRow = { id: number; subwoofer: string | null; subwoofer_quantity: number | null; bass_installation: string | null; sealed_box_min_ft3: number | string | null; bass_places: string[] | null; materials: string[] | null; body_types: string[] | null }
 type FrontSubStageRow = { id: number; front_sub: string | null; front_sub_quantity: number | null }
 type SystemVersionRow = { id: number; system: number; front_stage: number; sub_stage: number; front_sub_stage: number | null; amp_ladder: number | null; dsp_set: number | null }
@@ -836,7 +838,7 @@ async function loadPackageRows(): Promise<PackageRow[]> {
       // a two-way in a system with front subs is the two-way-front-sub front stage
       front_stage: f.kind === 'two-way' && fs ? 'two-way-front-sub' : f.kind,
       front_set: f.front_set, midbass: f.midbass, midrange: f.midrange, tweeter: f.tweeter, wideband: f.wideband,
-      tweeter_mount: f.tweeter_mount, base_install: f.base_install,
+      tweeter_mount: f.tweeter_mount, base_install: f.base_install, trunk_baffle_install: f.trunk_baffle_install ?? null,
       sub_stage: s.subwoofer ? `${s.subwoofer_quantity}x ${s.subwoofer}` : null,
       subwoofer: s.subwoofer, subwoofer_quantity: s.subwoofer_quantity, bass_installation: s.bass_installation,
       sealed_box_min_ft3: s.sealed_box_min_ft3, bass_places: s.bass_places, materials: s.materials,
@@ -1245,7 +1247,10 @@ function installOptions(cat: VariantCatalog, v: VariantRow, vehicle: SeatFacts |
       const name = !seatOut ? e.name : slug === 'behind-seat' ? 'Box where the seat comes out' : slug === 'behind-seat-ported' ? 'Ported box where the seat comes out' : e.name
       const takesBoxOptions = !!e.takes_box_options
       const large = takesBoxOptions && largeBox
-      out.push({ slug, title: `${name ?? slug}${boxLift ? ', seat lifted' : ''}`, price: Number(e.price) + boxLift + (large ? largeBoxBaseExtra(cat) : 0), takesBoxOptions, largeBox: large })
+      // the budget versions' own trunk wall mount price (install_types, Brett 2026-12-09)
+      const budgetBaffle = slug === 'trunk-ib' && v.trunk_baffle_install ? cat.installTypePrice.get(v.trunk_baffle_install) : undefined
+      const enclosurePrice = budgetBaffle ?? Number(e.price)
+      out.push({ slug, title: `${name ?? slug}${boxLift ? ', seat lifted' : ''}`, price: enclosurePrice + boxLift + (large ? largeBoxBaseExtra(cat) : 0), takesBoxOptions, largeBox: large })
     }
   }
   // the boxes a maker built for this very vehicle
