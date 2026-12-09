@@ -662,7 +662,7 @@ export type VariantPart = {
   quantity: number
 }
 
-type PartRow = { slug: string; brand?: string | null; model?: string | null; name?: string | null; price?: number | string | null; driver_size?: number | string | null; mounting_depth_in?: number | string | null }
+type PartRow = { slug: string; brand?: string | null; model?: string | null; name?: string | null; price?: number | string | null; price_for?: 'pair' | 'one' | string | null; driver_size?: number | string | null; mounting_depth_in?: number | string | null }
 
 type InstallTypeRow = { id: string; slug: string; title: string | null; bass_installation: string | null; sort: number | null; price: number | string | null; takes_box_options: boolean | null }
 
@@ -907,6 +907,13 @@ function loadVariantCatalog(): Promise<VariantCatalog> {
           for (const r of found) rows.set(partKey(collection, r.slug), r)
         }),
       )
+      // Front speakers: price_for says whether the price buys a pair or one speaker (2026-12-09). Each
+      // version plays a left + right pair, so a speaker priced for one is counted twice.
+      for (const list of byVariant.values()) {
+        for (const p of list) {
+          if (FRONT_SPEAKER_TABLES.has(p.part_collection) && rows.get(partKey(p.part_collection, p.part_slug))?.price_for === 'one') p.quantity = (p.quantity || 1) * 2
+        }
+      }
       return { variants, parts: byVariant, rows, installPrice, installTypePrice, seatLift, boxOptions, enclosures, fits, monoAmps: mono, wholeCarDsps }
     })()
     variantCatalog.catch(() => { variantCatalog = null })
@@ -914,6 +921,7 @@ function loadVariantCatalog(): Promise<VariantCatalog> {
   return variantCatalog
 }
 
+const FRONT_SPEAKER_TABLES = new Set(['midbass_drivers', 'tweeters', 'wideband_drivers'])
 const ROLE_ORDER = ['front_set', 'midbass', 'midrange', 'tweeter', 'wideband', 'front_sub', 'subwoofer', 'multichannel_amp', 'mono_amp', 'dsp', 'dsp_remote']
 const roleRank = (role: string) => { const i = ROLE_ORDER.indexOf(role); return i < 0 ? ROLE_ORDER.length : i }
 
