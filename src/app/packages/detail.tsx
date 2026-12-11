@@ -289,8 +289,8 @@ export default function PackageDetailScreen() {
         const d = dr.find((x) => x.slug === p.dsp_id)
         const fr = factoryFullRange(v, fit)
         const asked = hus.find((h) => h.slug === params.hu)
-        if (!asked || (d && !dspWorksWith(d, asked.kind, fr, fit?.has_sub ?? null))) {
-          setHu(d && !dspWorksWith(d, 'factory', fr, fit?.has_sub ?? null) && dspWorksWith(d, 'phone', fr) ? 'phone' : 'factory')
+        if (!asked || (d && !dspWorksWith(d, asked.kind, fr, fit?.has_sub ?? null, fit?.factory_path === 'fixable'))) {
+          setHu(d && !dspWorksWith(d, 'factory', fr, fit?.has_sub ?? null, fit?.factory_path === 'fixable') && dspWorksWith(d, 'phone', fr) ? 'phone' : 'factory')
         }
         const remotes = dr.map((d) => d.remote).filter((r): r is string => !!r)
         setAccPrices(await fetchAccessoryPrices([...PHONE_ADAPTERS, ...remotes]).catch(() => ({})))
@@ -376,8 +376,8 @@ export default function PackageDetailScreen() {
   const fullRange = factoryFullRange(vehicle, sysFit)
   const dspRow = (slug: string | null | undefined) => dspRows.find((d) => d.slug === slug)
   const curDsp = dspRow(pkg?.dsp_id)
-  const dspOk = !dspRows.length || dspWorksWith(curDsp, huKind, fullRange, sysFit?.has_sub ?? null)
-  const dspChoices = choices.dsp.filter((c) => !dspRows.length || dspWorksWith(dspRow(c.dsp), huKind, fullRange, sysFit?.has_sub ?? null))
+  const dspOk = !dspRows.length || dspWorksWith(curDsp, huKind, fullRange, sysFit?.has_sub ?? null, sysFit?.factory_path === 'fixable')
+  const dspChoices = choices.dsp.filter((c) => !dspRows.length || dspWorksWith(dspRow(c.dsp), huKind, fullRange, sysFit?.has_sub ?? null, sysFit?.factory_path === 'fixable'))
   const phoneLinesFor = (d: DspRow | undefined) => {
     const lines: { label: string; value: number }[] = []
     if (huKind !== 'phone' || !d) return lines
@@ -392,8 +392,8 @@ export default function PackageDetailScreen() {
   const pickHu = (slug: string) => {
     const kind = huOpts.find((o) => o.slug === slug)?.kind ?? 'factory'
     setHu(slug)
-    if (dspRows.length && !dspWorksWith(curDsp, kind, fullRange, sysFit?.has_sub ?? null)) {
-      const alt = choices.dsp.find((c) => dspWorksWith(dspRow(c.dsp), kind, fullRange, sysFit?.has_sub ?? null))
+    if (dspRows.length && !dspWorksWith(curDsp, kind, fullRange, sysFit?.has_sub ?? null, sysFit?.factory_path === 'fixable')) {
+      const alt = choices.dsp.find((c) => dspWorksWith(dspRow(c.dsp), kind, fullRange, sysFit?.has_sub ?? null, sysFit?.factory_path === 'fixable'))
       if (alt) { goVariant(alt.sku, slug); return }
     }
     router.setParams({ hu: slug } as any)
@@ -453,13 +453,17 @@ export default function PackageDetailScreen() {
       cells.push({ label: 'Acoustic volume', value: `${vehicle.acoustic_volume_cuft} ft³`, sub: split })
     }
     if (vehicle.branded_system_name) {
-      const fr = String(vehicle.has_fullrange_output ?? '')
-      cells.push({ label: 'Factory system', value: vehicle.branded_system_name, sub: fr === 'false' ? 'DSP-managed · factory amp' : undefined })
+      // The chosen factory system decides (factory_path); the car-level field
+      // is only the fallback when no system is known.
+      const known = sysFit ? factoryFullRange(vehicle, sysFit) : null
+      const fixable = sysFit?.factory_path === 'fixable'
+      const fr = known === true ? 'true' : known === false ? 'false' : String(vehicle.has_fullrange_output ?? '')
+      cells.push({ label: 'Factory system', value: vehicle.branded_system_name, sub: fr === 'false' && !fixable ? 'DSP-managed · factory amp' : undefined })
       // A blank answer means the system has not been answered yet: say nothing rather than guess.
       if (fr === 'true' || fr === 'false' || fr === 'option') cells.push({
         label: 'Factory signal',
-        value: fr === 'false' ? 'No full-range output' : fr === 'option' ? 'Trim-dependent' : 'Full-range output',
-        sub: fr === 'false' ? 'reconstruction included' : fr === 'option' ? 'verified at intake' : 'direct integration',
+        value: fixable ? 'Factory-processed' : fr === 'false' ? 'No full-range output' : fr === 'option' ? 'Trim-dependent' : 'Full-range output',
+        sub: fixable ? 'corrected by the Helix' : fr === 'false' ? 'reconstruction included' : fr === 'option' ? 'verified at intake' : 'direct integration',
       })
     }
     cells.push({

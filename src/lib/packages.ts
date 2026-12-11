@@ -1557,12 +1557,16 @@ export function factoryFullRange(v: Pick<Vehicle, 'has_fullrange_output'> | null
  * gives a full-range left/right pair. When it does not (processed outputs only,
  * or a factory sub with no full-range pair known), the DSP has to take every
  * factory feed and sum them - one with 8 high- or low-level inputs - or be a
- * Helix, which corrects signals that are not full range. */
-export function dspWorksWith(dsp: DspRow | undefined, kind: HeadUnitKind, fullRange: boolean | null, factorySub: boolean | null = null): boolean {
+ * Helix, which corrects signals that are not full range. When the factory
+ * path is 'fixable' (Brett, 2026-12-11) only a Helix works. */
+export function dspWorksWith(dsp: DspRow | undefined, kind: HeadUnitKind, fullRange: boolean | null, factorySub: boolean | null = null, helixOnly = false): boolean {
   if (!dsp) return false
   const helix = dsp.slug.startsWith('helix-')
   if (kind === 'phone') return helix || /^yes/i.test(String(dsp.bluetooth_streaming ?? '')) || /^yes/i.test(String(dsp.usb_otg_in ?? ''))
   if (kind === 'radio') return true
+  // factory_path 'fixable': the factory signal needs the Helix input stage;
+  // summing on an 8-input DSP does not undo its EQ or delay.
+  if (helixOnly) return helix
   const noFullPair = fullRange === false || (factorySub === true && fullRange !== true)
   if (noFullPair) return helix || Number(dsp.inputs) >= 8
   return true
