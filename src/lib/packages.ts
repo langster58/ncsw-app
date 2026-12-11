@@ -1540,6 +1540,38 @@ export async function fetchHeadUnitOptions(v: Vehicle | null, sku?: number | str
  * 'fixable' = only a Helix, whose input stage corrects the factory signal.
  * 'not-fixable' is not decided yet and keeps the older signal_state reading.
  * Null = not known. */
+/** The overview of a car's factory audio and what our systems do with it
+ * (Brett, 2026-12-11): one of five cases from vehicle_audio_options.factory_group.
+ * A CarPlay box counts where the car has one on file that keeps the factory screen;
+ * the Mazda Connect kit runs CarPlay inside the factory radio, so it does not. */
+export function factoryOverview(fit: SystemFit | null, carplayBoxes: string | null | undefined): string[] | null {
+  const g = fit?.group
+  if (!g) return null
+  const box = (carplayBoxes ?? '').split(',').map((s) => s.trim()).filter((s) => s && !s.includes('mazda-carplay-usb-hub')).length > 0
+  const sys = fit?.name ? `Your ${fit.name} system` : 'Your factory system'
+  if (g === 'clean') return [
+    `${sys} sends a clean, full-range signal, and we connect our system there. Your radio, screen, steering-wheel buttons, volume knob and chimes all work as they do today, and every processor we offer works with it.`,
+  ]
+  if (g === 'replace_radio') return [
+    'Your factory radio shapes the sound for the stock speakers. For example, it cuts bass as the volume goes up. That’s fine for chimes and calls, but it isn’t a clean source for a real system.',
+    'A standard dash kit fits your car, so the simple answer is a new radio, and our systems offer that option. Or keep the factory radio and play music from your phone straight into the processor.',
+  ]
+  if (g === 'helix_fixed') return [
+    'Your radio can’t be swapped, and the factory system splits and equalizes the sound for its own speakers. Those changes are fixed, so the Helix processor measures them and undoes them. You keep every factory control, including the volume knob.',
+    box ? 'A CarPlay box for your car adds Apple CarPlay and Android Auto to your factory screen, and its music goes into our processor clean.'
+      : 'Music from your phone can also go straight into the processor.',
+  ]
+  if (g === 'volume_dependent') return [
+    'Your radio can’t be swapped, and it changes the sound as the volume changes, so no processor can undo it at every volume.',
+    'You have two ways to use our system. Keep the factory radio for driving and calls, and play music from your phone straight into the processor. Or add the Helix: set the factory volume to the one number we tune at, and use the Helix remote for volume.',
+    ...(box ? ['A CarPlay box puts your phone on the factory screen and sends its music to the processor clean.'] : []),
+  ]
+  if (g === 'depends_on_version') return [
+    'Whether your factory radio can be replaced depends on which screen your car came with. Tell us which one you have, and we’ll show what our systems do with it.',
+  ]
+  return null
+}
+
 export function factoryFullRange(v: Pick<Vehicle, 'has_fullrange_output'> | null, fit: SystemFit | null): boolean | null {
   if (fit?.factory_path === 'usable') return true
   if (fit?.factory_path === 'fixable') return false
@@ -1713,6 +1745,11 @@ export type SystemFit = {
   signal_state?: string | null
   // usable / fixable / not-fixable: can the factory path be made right, and by what
   factory_path?: string | null
+  // The overview group of this car with this factory system (vehicle_audio_options.factory_group,
+  // 2026-12-11): clean / replace_radio / helix_fixed / volume_dependent / depends_on_version.
+  group?: string | null
+  // The factory system's name as the picker shows it, for the overview text.
+  name?: string | null
 }
 
 // `dsp` / `helix_dsp` (the old per-tier DSP assignment) were removed from
@@ -1762,18 +1799,18 @@ export function installedForSystem(
  * means only the owner can say which was ticked at the factory: it is not in the
  * VIN and no data vendor sells it, which is why the question is asked at all. */
 export async function fetchAudioOptions(vehicleId: string): Promise<AudioOption[]> {
-  type Row = Omit<AudioOption, 'fit'> & { factory_audio_system?: FitRow | null }
+  type Row = Omit<AudioOption, 'fit'> & { factory_audio_system?: FitRow | null; factory_group?: string | null }
   const rows = await getItems<Row>('vehicle_audio_options', {
     filter: { vehicle_id: { _eq: vehicleId } },
-    fields: ['position', 'label', 'system_name', 'brand_key', 'has_fullrange', 'picker_help',
+    fields: ['position', 'label', 'system_name', 'brand_key', 'has_fullrange', 'picker_help', 'factory_group',
       ...FIT_FIELDS.map((f) => `factory_audio_system.${f}`)],
     sort: ['position'],
     limit: 10,
   })
-  return rows.map(({ factory_audio_system, ...o }) => ({
-    ...o,
-    fit: toFit(factory_audio_system),
-  }))
+  return rows.map(({ factory_audio_system, factory_group, ...o }) => {
+    const fit = toFit(factory_audio_system)
+    return { ...o, fit: fit ? { ...fit, group: factory_group ?? null, name: o.system_name || o.label || null } : null }
+  })
 }
 
 /** One factory system's DSP needs (null = no such system). */

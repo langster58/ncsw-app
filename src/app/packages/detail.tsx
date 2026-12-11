@@ -52,6 +52,7 @@ import {
   fetchPackageComponents,
   fetchVehicleById,
   fetchAudioOptions,
+  factoryOverview,
   fetchPackagesForVehicle,
   type InstallationRow,
   type PackageDetail,
@@ -486,6 +487,8 @@ export default function PackageDetailScreen() {
     })
   }
 
+  const overview = vehicle ? factoryOverview(sysFit, vehicle.carplay_boxes) : null
+
   return (
     <>
       <Head>
@@ -580,6 +583,17 @@ export default function PackageDetailScreen() {
                       {vehicle ? 'This car, on record' : 'This system, on record'}
                     </Text>
                     <SpecStrip cells={cells} />
+                  </View>
+                ) : null}
+
+                {overview ? (
+                  <View style={{ marginTop: stripTop as any, gap: 10 }}>
+                    <Text style={{ fontFamily: fonts.body, fontWeight: '600', fontSize: metaSize as any, color: colors.gray } as any}>
+                      Your factory audio
+                    </Text>
+                    {overview.map((t, i) => (
+                      <Text key={i} style={{ fontFamily: fonts.body, fontSize: smallSize as any, color: colors.ink, maxWidth: 720 } as any}>{t}</Text>
+                    ))}
                   </View>
                 ) : null}
               </PdpSection>
