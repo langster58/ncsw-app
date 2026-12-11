@@ -1547,7 +1547,11 @@ export async function fetchHeadUnitOptions(v: Vehicle | null, sku?: number | str
 export function factoryOverview(fit: SystemFit | null, carplayBoxes: string | null | undefined): string[] | null {
   const g = fit?.group
   if (!g) return null
-  const box = (carplayBoxes ?? '').split(',').map((s) => s.trim()).filter((s) => s && !s.includes('mazda-carplay-usb-hub')).length > 0
+  const slugs = (carplayBoxes ?? '').split(',').map((s) => s.trim()).filter((s) => s && !s.includes('mazda-carplay-usb-hub'))
+  // An Android radio made for the car replaces the factory radio; a box keeps it and its screen.
+  const radio = slugs.some((s) => /radio|head-unit/.test(s))
+  const box = slugs.some((s) => !/radio|head-unit/.test(s))
+  const radioLine = 'An Android radio made for your car can also replace the factory radio, with CarPlay built in, and it sends a clean signal to our processor.'
   const sys = fit?.name ? `Your ${fit.name} system` : 'Your factory system'
   if (g === 'clean') return [
     `${sys} sends a clean, full-range signal, and we connect our system there. Your radio, screen, steering-wheel buttons, volume knob and chimes all work as they do today, and every processor we offer works with it.`,
@@ -1560,11 +1564,13 @@ export function factoryOverview(fit: SystemFit | null, carplayBoxes: string | nu
     'Your radio can’t be swapped, and the factory system splits and equalizes the sound for its own speakers. Those changes are fixed, so the Helix processor measures them and undoes them. You keep every factory control, including the volume knob.',
     box ? 'A CarPlay box for your car adds Apple CarPlay and Android Auto to your factory screen, and its music goes into our processor clean.'
       : 'Music from your phone can also go straight into the processor.',
+    ...(radio ? [radioLine] : []),
   ]
   if (g === 'volume_dependent') return [
     'Your radio can’t be swapped, and it changes the sound as the volume changes, so no processor can undo it at every volume.',
     'You have two ways to use our system. Keep the factory radio for driving and calls, and play music from your phone straight into the processor. Or add the Helix: set the factory volume to the one number we tune at, and use the Helix remote for volume.',
     ...(box ? ['A CarPlay box puts your phone on the factory screen and sends its music to the processor clean.'] : []),
+    ...(radio ? [radioLine] : []),
   ]
   if (g === 'depends_on_version') return [
     'Whether your factory radio can be replaced depends on which screen your car came with. Tell us which one you have, and we’ll show what our systems do with it.',
