@@ -1535,10 +1535,14 @@ export async function fetchHeadUnitOptions(v: Vehicle | null, sku?: number | str
   return out
 }
 
-/** Does the factory system give the DSP a full-range signal? False when it only
- * has processed outputs (then only a Helix, which can rebuild the signal, works
- * with the factory radio as the source). Null = not known. */
+/** Does the factory system give the DSP a signal any processor can use?
+ * Decided by factory_path (Brett, 2026-12-11): 'usable' = any processor;
+ * 'fixable' = only a Helix, whose input stage corrects the factory signal.
+ * 'not-fixable' is not decided yet and keeps the older signal_state reading.
+ * Null = not known. */
 export function factoryFullRange(v: Pick<Vehicle, 'has_fullrange_output'> | null, fit: SystemFit | null): boolean | null {
+  if (fit?.factory_path === 'usable') return true
+  if (fit?.factory_path === 'fixable') return false
   if (fit?.signal_state) return fit.signal_state !== 'processed_outputs_only'
   const fr = String(v?.has_fullrange_output ?? '')
   if (fr === 'false' || fr === '0') return false
@@ -1703,14 +1707,16 @@ export type SystemFit = {
   helix_dsp: string | null
   // full_range_at_speakers / full_range_at_amp_input / processed_outputs_only
   signal_state?: string | null
+  // usable / fixable / not-fixable: can the factory path be made right, and by what
+  factory_path?: string | null
 }
 
 // `dsp` / `helix_dsp` (the old per-tier DSP assignment) were removed from
 // factory_audio_systems on 2026-11-26; the DSP is now part of each variant.
-const FIT_FIELDS = ['id', 'has_subwoofer', 'signal_state']
-type FitRow = { id?: string; has_subwoofer?: boolean | null; dsp?: string | null; helix_dsp?: string | null; signal_state?: string | null }
+const FIT_FIELDS = ['id', 'has_subwoofer', 'signal_state', 'factory_path']
+type FitRow = { id?: string; has_subwoofer?: boolean | null; dsp?: string | null; helix_dsp?: string | null; signal_state?: string | null; factory_path?: string | null }
 const toFit = (r: FitRow | null | undefined): SystemFit | null =>
-  r ? { id: r.id ?? null, has_sub: r.has_subwoofer ?? null, dsp: r.dsp ?? null, helix_dsp: r.helix_dsp ?? null, signal_state: r.signal_state ?? null } : null
+  r ? { id: r.id ?? null, has_sub: r.has_subwoofer ?? null, dsp: r.dsp ?? null, helix_dsp: r.helix_dsp ?? null, signal_state: r.signal_state ?? null, factory_path: r.factory_path ?? null } : null
 
 /** The DSP a build takes once the car's factory system is known. Value keeps
  * the $69 budget DSP (four inputs) unless the system has a factory sub, which
