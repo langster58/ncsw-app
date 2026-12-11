@@ -1561,13 +1561,13 @@ export function factoryOverview(fit: SystemFit | null, carplayBoxes: string | nu
     'A standard dash kit fits your car, so the simple answer is a new radio, and our systems offer that option. Or keep the factory radio and play music from your phone straight into the processor.',
   ]
   if (g === 'helix_fixed') return [
-    'Your radio can’t be swapped, and the factory system splits and equalizes the sound for its own speakers. Those changes are fixed, so the Helix processor measures them and undoes them. You keep every factory control, including the volume knob.',
+    'No standard radio fits your dash, and the factory system splits and equalizes the sound for its own speakers. Those changes are fixed, so the Helix processor measures them and undoes them. You keep every factory control, including the volume knob.',
     box ? 'A CarPlay box for your car adds Apple CarPlay and Android Auto to your factory screen, and its music goes into our processor clean.'
       : 'Music from your phone can also go straight into the processor.',
     ...(radio ? [radioLine] : []),
   ]
   if (g === 'volume_dependent') return [
-    'Your radio can’t be swapped, and it changes the sound as the volume changes, so no processor can undo it at every volume.',
+    'No standard radio fits your dash, and your factory radio changes the sound as the volume changes, so no processor can undo it at every volume.',
     'You have two ways to use our system. Keep the factory radio for driving and calls, and play music from your phone straight into the processor. Or add the Helix: set the factory volume to the one number we tune at, and use the Helix remote for volume.',
     ...(box ? ['A CarPlay box puts your phone on the factory screen and sends its music to the processor clean.'] : []),
     ...(radio ? [radioLine] : []),
