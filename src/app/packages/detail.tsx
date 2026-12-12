@@ -391,7 +391,12 @@ export default function PackageDetailScreen() {
   const factoryNeedsHelix = needsHelix(sysFit) && huShown.length > 0 && !huShown.some((o) => o.kind === 'factory')
   const phoneLinesFor = (d: DspRow | undefined) => {
     const lines: { label: string; value: number }[] = []
-    if (huSrc !== 'phone' || !d) return lines
+    if (!d) return lines
+    // A factory head unit left at one volume needs the DSP's remote for the volume.
+    if (huSrc !== 'phone') {
+      if (huSrc !== 'radio' && sysFit?.factory_path === 'not-fixable' && d.remote && accPrices[d.remote]) lines.push({ label: `DSP remote (volume): ${accPrices[d.remote].name}`, value: accPrices[d.remote].price })
+      return lines
+    }
     if (huKind === 'phone' && d.slug.startsWith('helix-') && accPrices[adapter]) lines.push({ label: `Phone adapter: ${accPrices[adapter].name}`, value: accPrices[adapter].price })
     if (d.remote_required_on_digital && d.remote && accPrices[d.remote]) lines.push({ label: `DSP remote (phone volume): ${accPrices[d.remote].name}`, value: accPrices[d.remote].price })
     return lines
@@ -701,7 +706,7 @@ export default function PackageDetailScreen() {
                     {dspChoices.length ? (
                       <FilterChipGroup
                         label={huSrc === 'factory' || huSrc === 'streaming'
-                          ? fullRange === false || (sysFit?.has_sub && fullRange !== true) ? "DSP (no full-range pair from this car's factory head unit: a Helix corrects the signal, or a DSP with 8 inputs sums the factory feeds)" : 'DSP'
+                          ? needsHelix(sysFit) ? 'DSP (this car’s factory signal takes a Helix)' : fullRange === false || (sysFit?.has_sub && fullRange !== true) ? "DSP (no full-range pair from this car's factory head unit: a Helix corrects the signal, or a DSP with 8 inputs sums the factory feeds)" : 'DSP'
                           : huSrc === 'phone' ? 'DSP (with a phone input)' : 'DSP'}
                         value={dspOk ? sku : ''}
                         options={dspChoices.map((c) => c.sku)}
