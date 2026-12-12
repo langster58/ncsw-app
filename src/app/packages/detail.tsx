@@ -440,7 +440,12 @@ export default function PackageDetailScreen() {
   if (vehicle) {
     const sys = vehicle.branded_system_name
     const fr = String(vehicle.has_fullrange_output ?? '')
-    if (sys && (fr === 'false' || fr === '0')) {
+    if (huOpt && sysFit?.group) {
+      // "Your factory audio" below describes the signal; this says what happens to the head unit.
+      p2 = huKind === 'radio'
+        ? 'The factory head unit comes out and the new one goes in its place.'
+        : 'The factory head unit stays in the dash, and your chimes and prompts keep working.'
+    } else if (sys && (fr === 'false' || fr === '0')) {
       p2 = `The ${vehicleName} carries the ${sys} factory system, which offers no full-range output — integration reconstructs the signal ahead of the DSP, and your chimes, prompts, and warnings survive. The factory unit stays in the dash.`
     } else if (sys && fr === 'option') {
       p2 = `The ${vehicleName} carries the ${sys} factory system on some trims; whether its output is full-range depends on the trim, and we verify yours at intake before a single panel comes off.`
@@ -480,10 +485,8 @@ export default function PackageDetailScreen() {
     }
     cells.push({
       label: 'Head unit',
-      value: 'Factory, retained',
-      sub: vehicle.dash_kit === 'Yes' ? 'aftermarket head unit fits with a dash kit'
-        : vehicle.dash_kit === 'Some versions' ? 'aftermarket head unit fits some versions'
-        : undefined,
+      value: huKind === 'radio' ? 'Replaced' : 'Factory, retained',
+      sub: huKind !== 'radio' && huShown.some((o) => o.kind === 'radio') ? 'a new head unit is available' : undefined,
     })
     if (vehicle.alternator) {
       cells.push({ label: 'Charging system', value: 'Stock alternator', sub: `HO upgrade quoted ${money(vehicle.alternator)}`, accent: true })
