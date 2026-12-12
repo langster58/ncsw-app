@@ -296,8 +296,7 @@ export default function PackageDetailScreen() {
         if (!asked || (d && !dspWorksWith(d, sourceKind(asked), fr, fit?.has_sub ?? null, needsHelix(fit)))) {
           setHu(d && !dspWorksWith(d, 'factory', fr, fit?.has_sub ?? null, needsHelix(fit)) && dspWorksWith(d, 'phone', fr) ? 'phone' : 'factory')
         }
-        const remotes = dr.map((d) => d.remote).filter((r): r is string => !!r)
-        setAccPrices(await fetchAccessoryPrices([...PHONE_ADAPTERS, ...remotes]).catch(() => ({})))
+        setAccPrices(await fetchAccessoryPrices(PHONE_ADAPTERS).catch(() => ({})))
         if (!live) return
         const bo = await fetchBoxOptions().catch(() => [] as BoxOption[])
         if (!live) return
@@ -391,14 +390,8 @@ export default function PackageDetailScreen() {
   const factoryNeedsHelix = needsHelix(sysFit) && huShown.length > 0 && !huShown.some((o) => o.kind === 'factory')
   const phoneLinesFor = (d: DspRow | undefined) => {
     const lines: { label: string; value: number }[] = []
-    if (!d) return lines
-    // A factory head unit left at one volume needs the DSP's remote for the volume.
-    if (huSrc !== 'phone') {
-      if (huSrc !== 'radio' && sysFit?.factory_path === 'not-fixable' && d.remote && accPrices[d.remote]) lines.push({ label: `DSP remote (volume): ${accPrices[d.remote].name}`, value: accPrices[d.remote].price })
-      return lines
-    }
-    if (huKind === 'phone' && d.slug.startsWith('helix-') && accPrices[adapter]) lines.push({ label: `Phone adapter: ${accPrices[adapter].name}`, value: accPrices[adapter].price })
-    if (d.remote_required_on_digital && d.remote && accPrices[d.remote]) lines.push({ label: `DSP remote (phone volume): ${accPrices[d.remote].name}`, value: accPrices[d.remote].price })
+    // The DSP's remote is already one of the system's components (withDsps), so it is never added here.
+    if (huKind === 'phone' && d?.slug.startsWith('helix-') && accPrices[adapter]) lines.push({ label: `Phone adapter: ${accPrices[adapter].name}`, value: accPrices[adapter].price })
     return lines
   }
   const phoneLines = phoneLinesFor(curDsp)
