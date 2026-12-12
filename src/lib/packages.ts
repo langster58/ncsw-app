@@ -1471,7 +1471,7 @@ export async function fetchSystemChoices(sku: string, vehicle: Vehicle | null): 
 export type HeadUnitKind = 'factory' | 'phone' | 'carplay' | 'streaming' | 'radio'
 export type HeadUnitOption = { slug: string; kind: HeadUnitKind; title: string; price: number }
 
-type AccessoryRow = { slug: string; name: string | null; price: number | string | null; category?: string | null }
+type AccessoryRow = { slug: string; name: string | null; price: number | string | null; category?: string | null; description?: string | null }
 type HeadUnitRow = { slug: string; name: string | null; kind: string | null; radio_opening: string | null; for_makes: string | null; price: number | string | null }
 
 /** The head-unit choices for a car and a system. Radios and CarPlay boxes live in
@@ -1650,14 +1650,17 @@ export async function fetchDspRows(): Promise<DspRow[]> {
 }
 
 /** Extra parts the phone choice adds for a DSP: the USB-to-optical adapter on a
- * Helix (the customer picks charging or not), and the DSP's remote where it is
- * needed to set the volume of a phone source. */
+ * Helix (the customer picks charging or not). */
 export const PHONE_ADAPTERS = ['acc-dsd-tech-sh-au02a', 'acc-cubilux-usbc-spdif-charging']
-export async function fetchAccessoryPrices(slugs: string[]): Promise<Record<string, { name: string; price: number }>> {
+/** Every Helix comes with the Conductor remote; the Director is an upgrade that takes its
+ * place (Brett, 2026-12-12). Offered once the accessories table has a price for it. */
+export const HELIX_CONDUCTOR = 'acc-helix-conductor'
+export const HELIX_DIRECTOR = 'acc-helix-director'
+export async function fetchAccessoryPrices(slugs: string[]): Promise<Record<string, { name: string; price: number; description: string | null }>> {
   if (!slugs.length) return {}
-  const rows = await getItems<AccessoryRow>('accessories', { filter: { slug: { _in: slugs } }, fields: ['slug', 'name', 'price'], limit: 50 }).catch(() => [] as AccessoryRow[])
-  const out: Record<string, { name: string; price: number }> = {}
-  for (const r of rows) if (r.price != null) out[r.slug] = { name: r.name ?? r.slug, price: Number(r.price) }
+  const rows = await getItems<AccessoryRow>('accessories', { filter: { slug: { _in: slugs } }, fields: ['slug', 'name', 'price', 'description'], limit: 50 }).catch(() => [] as AccessoryRow[])
+  const out: Record<string, { name: string; price: number; description: string | null }> = {}
+  for (const r of rows) if (r.price != null) out[r.slug] = { name: r.name ?? r.slug, price: Number(r.price), description: r.description ?? null }
   return out
 }
 

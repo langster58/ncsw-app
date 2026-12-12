@@ -45,6 +45,8 @@ import {
   dspWorksWith,
   fetchDspRows,
   type DspRow,
+  HELIX_CONDUCTOR,
+  HELIX_DIRECTOR,
   PHONE_ADAPTERS,
   fetchAccessoryPrices,
   type SystemFit,
@@ -171,7 +173,7 @@ const AMP_PARAM: Record<AmpJob, string> = { door: 'da', front_sub: 'fa', sub: 's
 const AMP_ROLE: Record<AmpJob, string> = { door: 'Front amplification', front_sub: 'Front sub amplification', sub: 'Sub amplification' }
 
 export default function PackageDetailScreen() {
-  const params = useLocalSearchParams<{ sku?: string; vid?: string; sys?: string; hu?: string; ad?: string; seat?: string; da?: string; fa?: string; sa?: string }>()
+  const params = useLocalSearchParams<{ sku?: string; vid?: string; sys?: string; hu?: string; ad?: string; rm?: string; seat?: string; da?: string; fa?: string; sa?: string }>()
   const sku = typeof params.sku === 'string' ? params.sku : ''
   const vid = typeof params.vid === 'string' ? params.vid : ''
   // The car's factory system, when the owner has said which: it decides the DSP.
@@ -203,7 +205,8 @@ export default function PackageDetailScreen() {
   const [hu, setHu] = useState(typeof params.hu === 'string' ? params.hu : 'factory')
   const [adapter, setAdapter] = useState(typeof params.ad === 'string' && PHONE_ADAPTERS.includes(params.ad) ? params.ad : PHONE_ADAPTERS[0])
   const [dspRows, setDspRows] = useState<DspRow[]>([])
-  const [accPrices, setAccPrices] = useState<Record<string, { name: string; price: number }>>({})
+  const [accPrices, setAccPrices] = useState<Record<string, { name: string; price: number; description: string | null }>>({})
+  const [director, setDirector] = useState(params.rm === 'director')
   const [sysFit, setSysFit] = useState<SystemFit | null>(null)
   const [state, setState] = useState<'loading' | 'ready' | 'missing' | 'nocar' | 'question' | 'notoffered' | 'error'>('loading')
 
@@ -296,7 +299,7 @@ export default function PackageDetailScreen() {
         if (!asked || (d && !dspWorksWith(d, sourceKind(asked), fr, fit?.has_sub ?? null, needsHelix(fit)))) {
           setHu(d && !dspWorksWith(d, 'factory', fr, fit?.has_sub ?? null, needsHelix(fit)) && dspWorksWith(d, 'phone', fr) ? 'phone' : 'factory')
         }
-        setAccPrices(await fetchAccessoryPrices(PHONE_ADAPTERS).catch(() => ({})))
+        setAccPrices(await fetchAccessoryPrices([...PHONE_ADAPTERS, HELIX_CONDUCTOR, HELIX_DIRECTOR]).catch(() => ({})))
         if (!live) return
         const bo = await fetchBoxOptions().catch(() => [] as BoxOption[])
         if (!live) return
@@ -354,11 +357,20 @@ export default function PackageDetailScreen() {
   }))
   // the picked amps stand where the package's own amps were, after the subs
   const firstAmp = components.findIndex(isAmp)
-  const shown = ampPicks.length && firstAmp >= 0
+  const withAmps = ampPicks.length && firstAmp >= 0
     ? [...components.slice(0, firstAmp), ...pickedAmps, ...components.slice(firstAmp).filter((c) => !isAmp(c))]
     : components
+  // Every Helix comes with the Conductor; the Director takes its place as an upgrade.
+  const directorStep = accPrices[HELIX_DIRECTOR] && accPrices[HELIX_CONDUCTOR] ? accPrices[HELIX_DIRECTOR].price - accPrices[HELIX_CONDUCTOR].price : null
+  const directorExtra = (dspSlug: string | null | undefined) => (director && directorStep != null && dspSlug?.startsWith('helix-') ? directorStep : 0)
+  const shown = directorExtra(pkg?.dsp_id) > 0
+    ? withAmps.map((c) => (c.slug === HELIX_CONDUCTOR
+      ? { ...c, slug: HELIX_DIRECTOR, row: { ...(c.row ?? {}), slug: HELIX_DIRECTOR, ...accPrices[HELIX_DIRECTOR], image_filename: null } as ResolvedComponent['row'] }
+      : c))
+    : withAmps
 
-  const partsN = pkg?.price_total != null ? Number(pkg.price_total) + ampExtra : null
+  const partsBase = pkg?.price_total != null ? Number(pkg.price_total) + ampExtra : null
+  const partsN = partsBase != null ? partsBase + directorExtra(pkg?.dsp_id) : partsBase
   const baseInstallN = pkg?.install_price != null ? Number(pkg.install_price) : null
   const option = options.find((o) => o.slug === chosen) ?? options[0] ?? null
   const materials = boxOptions.filter((b) => b.kind === 'material')
@@ -397,7 +409,7 @@ export default function PackageDetailScreen() {
   const phoneLines = phoneLinesFor(curDsp)
   const huN = (huOpt?.price ?? 0) + phoneLines.reduce((a, l) => a + l.value, 0)
   const goVariant = (next: string, nextHu = hu) =>
-    router.replace(`/packages/detail?sku=${next}${vid ? `&vid=${vid}` : ''}${sys ? `&sys=${sys}` : ''}${seat ? `&seat=${seat}` : ''}&hu=${nextHu}${adapter ? `&ad=${adapter}` : ''}${(['door', 'front_sub', 'sub'] as const).map((j) => (amps[j] ? `&${AMP_PARAM[j]}=${encodeURIComponent(amps[j])}` : '')).join('')}` as any)
+    router.replace(`/packages/detail?sku=${next}${vid ? `&vid=${vid}` : ''}${sys ? `&sys=${sys}` : ''}${seat ? `&seat=${seat}` : ''}&hu=${nextHu}${adapter ? `&ad=${adapter}` : ''}${director ? '&rm=director' : ''}${(['door', 'front_sub', 'sub'] as const).map((j) => (amps[j] ? `&${AMP_PARAM[j]}=${encodeURIComponent(amps[j])}` : '')).join('')}` as any)
   const pickHu = (slug: string) => {
     const kind = sourceKind(huOpts.find((o) => o.slug === slug))
     setHu(slug)
@@ -419,7 +431,7 @@ export default function PackageDetailScreen() {
   const pickedInstallExtra = subStageN != null ? subStageN - cheapestInstall : 0
   const choiceTotal = (c: SystemChoice, dspSlug: string | null | undefined, sameBass: boolean) =>
     c.price == null ? null
-      : c.price + (['door', 'front_sub', 'sub'] as const).reduce((a, j) => a + (j === 'sub' && c.wholeCarAmps?.includes(amps.door) ? 0 : c.ampExtras?.[j]?.[matchAmp(Object.keys(c.ampExtras[j] ?? {}), amps[j]) ?? ''] ?? 0), 0) + tweeterN + (huOpt?.price ?? 0) + phoneLinesFor(dspRow(dspSlug)).reduce((a, l) => a + l.value, 0) + (sameBass ? pickedInstallExtra : 0)
+      : c.price + (['door', 'front_sub', 'sub'] as const).reduce((a, j) => a + (j === 'sub' && c.wholeCarAmps?.includes(amps.door) ? 0 : c.ampExtras?.[j]?.[matchAmp(Object.keys(c.ampExtras[j] ?? {}), amps[j]) ?? ''] ?? 0), 0) + tweeterN + directorExtra(dspSlug) + (huOpt?.price ?? 0) + phoneLinesFor(dspRow(dspSlug)).reduce((a, l) => a + l.value, 0) + (sameBass ? pickedInstallExtra : 0)
 
   // ---- generated copy (package grain + vehicle grain) -----------------------
   const sub = components.find((c) => c.collection === 'subwoofers')
@@ -709,6 +721,15 @@ export default function PackageDetailScreen() {
                           const t = c ? choiceTotal(c, c.dsp, true) : null
                           return c ? `${c.label}${t != null ? ` · ${money(t)}` : ''}` : s
                         }}
+                      />
+                    ) : null}
+                    {curDsp?.slug.startsWith('helix-') && directorStep != null ? (
+                      <FilterChipGroup
+                        label="Helix remote"
+                        value={director ? 'director' : 'conductor'}
+                        options={['conductor', 'director']}
+                        onChange={(x) => { setDirector(x === 'director'); router.setParams({ rm: x } as any) }}
+                        renderOption={(x) => (x === 'director' ? `Director touchscreen · +${money(directorStep)}` : 'Conductor · Included')}
                       />
                     ) : null}
                   </View>
