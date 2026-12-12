@@ -1546,7 +1546,13 @@ export async function fetchHeadUnitOptions(v: Vehicle | null, sku?: number | str
 export function factoryOverview(fit: SystemFit | null, carplayBoxes: string | null | undefined): string[] | null {
   const g = fit?.group
   if (!g) return null
-  const sys = fit?.name && !/^base\b/i.test(fit.name) ? `Your ${fit.name} system` : 'Your factory system'
+  // "Bose" -> "Your Bose system"; "6 speakers" -> "Your factory 6-speaker system"
+  const name = (fit?.name ?? '').split(' – ')[0].replace(/\s+system$/i, '').trim()
+  const count = name.match(/^(\d+) speakers?$/i)
+  const sys = count ? `Your factory ${count[1]}-speaker system`
+    : /^premium( audio)?$/i.test(name) ? 'Your factory premium system'
+      : !name || /^(base|factory audio|am\/fm)/i.test(name) ? 'Your factory system'
+        : `Your ${name} system`
   const out: string[] = []
   if (fit?.tap_point === 'digital-at-amp') out.push(`${sys} has its own amplifier. The factory head unit sends it music at one fixed level, and the amplifier sets the volume and shapes the sound for the factory speakers. That shaping isn’t made for new speakers, so a new system needs a cleaner source for music.`)
   else if (fit?.factory_path === 'usable') out.push(`${sys} gives us a clean, full-range signal, so a new system can connect to it directly.`)
