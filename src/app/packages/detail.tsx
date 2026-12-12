@@ -54,6 +54,8 @@ import {
   fetchAudioOptions,
   factoryOverview,
   headUnitNote,
+  needsHelix,
+  sourceKind,
   fetchPackagesForVehicle,
   type InstallationRow,
   type PackageDetail,
@@ -291,8 +293,8 @@ export default function PackageDetailScreen() {
         const d = dr.find((x) => x.slug === p.dsp_id)
         const fr = factoryFullRange(v, fit)
         const asked = hus.find((h) => h.slug === params.hu)
-        if (!asked || (d && !dspWorksWith(d, asked.kind, fr, fit?.has_sub ?? null, fit?.factory_path === 'fixable'))) {
-          setHu(d && !dspWorksWith(d, 'factory', fr, fit?.has_sub ?? null, fit?.factory_path === 'fixable') && dspWorksWith(d, 'phone', fr) ? 'phone' : 'factory')
+        if (!asked || (d && !dspWorksWith(d, sourceKind(asked), fr, fit?.has_sub ?? null, needsHelix(fit)))) {
+          setHu(d && !dspWorksWith(d, 'factory', fr, fit?.has_sub ?? null, needsHelix(fit)) && dspWorksWith(d, 'phone', fr) ? 'phone' : 'factory')
         }
         const remotes = dr.map((d) => d.remote).filter((r): r is string => !!r)
         setAccPrices(await fetchAccessoryPrices([...PHONE_ADAPTERS, ...remotes]).catch(() => ({})))
@@ -376,15 +378,21 @@ export default function PackageDetailScreen() {
   const huOpt = huOpts.find((o) => o.slug === hu) ?? huOpts[0] ?? null
   const huKind = huOpt?.kind ?? 'factory'
   const huNote = headUnitNote(huOpt, sysFit)
+  const huSrc = sourceKind(huOpt)
   const fullRange = factoryFullRange(vehicle, sysFit)
   const dspRow = (slug: string | null | undefined) => dspRows.find((d) => d.slug === slug)
   const curDsp = dspRow(pkg?.dsp_id)
-  const dspOk = !dspRows.length || dspWorksWith(curDsp, huKind, fullRange, sysFit?.has_sub ?? null, sysFit?.factory_path === 'fixable')
-  const dspChoices = choices.dsp.filter((c) => !dspRows.length || dspWorksWith(dspRow(c.dsp), huKind, fullRange, sysFit?.has_sub ?? null, sysFit?.factory_path === 'fixable'))
+  const dspOk = !dspRows.length || dspWorksWith(curDsp, huSrc, fullRange, sysFit?.has_sub ?? null, needsHelix(sysFit))
+  const dspChoices = choices.dsp.filter((c) => !dspRows.length || dspWorksWith(dspRow(c.dsp), huSrc, fullRange, sysFit?.has_sub ?? null, needsHelix(sysFit)))
+  // Only head unit options some processor of this system can take are offered.
+  const huWorks = (o: HeadUnitOption) => !dspRows.length || [curDsp, ...choices.dsp.map((c) => dspRow(c.dsp))]
+    .some((d) => dspWorksWith(d, sourceKind(o), fullRange, sysFit?.has_sub ?? null, needsHelix(sysFit)))
+  const huShown = huOpts.filter(huWorks)
+  const factoryNeedsHelix = needsHelix(sysFit) && huShown.length > 0 && !huShown.some((o) => o.kind === 'factory')
   const phoneLinesFor = (d: DspRow | undefined) => {
     const lines: { label: string; value: number }[] = []
-    if (huKind !== 'phone' || !d) return lines
-    if (d.slug.startsWith('helix-') && accPrices[adapter]) lines.push({ label: `Phone adapter: ${accPrices[adapter].name}`, value: accPrices[adapter].price })
+    if (huSrc !== 'phone' || !d) return lines
+    if (huKind === 'phone' && d.slug.startsWith('helix-') && accPrices[adapter]) lines.push({ label: `Phone adapter: ${accPrices[adapter].name}`, value: accPrices[adapter].price })
     if (d.remote_required_on_digital && d.remote && accPrices[d.remote]) lines.push({ label: `DSP remote (phone volume): ${accPrices[d.remote].name}`, value: accPrices[d.remote].price })
     return lines
   }
@@ -393,10 +401,10 @@ export default function PackageDetailScreen() {
   const goVariant = (next: string, nextHu = hu) =>
     router.replace(`/packages/detail?sku=${next}${vid ? `&vid=${vid}` : ''}${sys ? `&sys=${sys}` : ''}${seat ? `&seat=${seat}` : ''}&hu=${nextHu}${adapter ? `&ad=${adapter}` : ''}${(['door', 'front_sub', 'sub'] as const).map((j) => (amps[j] ? `&${AMP_PARAM[j]}=${encodeURIComponent(amps[j])}` : '')).join('')}` as any)
   const pickHu = (slug: string) => {
-    const kind = huOpts.find((o) => o.slug === slug)?.kind ?? 'factory'
+    const kind = sourceKind(huOpts.find((o) => o.slug === slug))
     setHu(slug)
-    if (dspRows.length && !dspWorksWith(curDsp, kind, fullRange, sysFit?.has_sub ?? null, sysFit?.factory_path === 'fixable')) {
-      const alt = choices.dsp.find((c) => dspWorksWith(dspRow(c.dsp), kind, fullRange, sysFit?.has_sub ?? null, sysFit?.factory_path === 'fixable'))
+    if (dspRows.length && !dspWorksWith(curDsp, kind, fullRange, sysFit?.has_sub ?? null, needsHelix(sysFit))) {
+      const alt = choices.dsp.find((c) => dspWorksWith(dspRow(c.dsp), kind, fullRange, sysFit?.has_sub ?? null, needsHelix(sysFit)))
       if (alt) { goVariant(alt.sku, slug); return }
     }
     router.setParams({ hu: slug } as any)
@@ -460,13 +468,14 @@ export default function PackageDetailScreen() {
       // is only the fallback when no system is known.
       const known = sysFit ? factoryFullRange(vehicle, sysFit) : null
       const fixable = sysFit?.factory_path === 'fixable'
+      const moving = sysFit?.factory_path === 'not-fixable'
       const fr = known === true ? 'true' : known === false ? 'false' : String(vehicle.has_fullrange_output ?? '')
       cells.push({ label: 'Factory system', value: vehicle.branded_system_name, sub: fr === 'false' && !fixable ? 'DSP-managed · factory amp' : undefined })
       // A blank answer means the system has not been answered yet: say nothing rather than guess.
       if (fr === 'true' || fr === 'false' || fr === 'option') cells.push({
         label: 'Factory signal',
-        value: fixable ? 'Factory-processed' : fr === 'false' ? 'No full-range output' : fr === 'option' ? 'Trim-dependent' : 'Full-range output',
-        sub: fixable ? 'corrected by the Helix' : fr === 'false' ? 'reconstruction included' : fr === 'option' ? 'verified at intake' : 'direct integration',
+        value: moving ? 'Changes with volume' : fixable ? 'Factory-processed' : fr === 'false' ? 'No full-range output' : fr === 'option' ? 'Trim-dependent' : 'Full-range output',
+        sub: moving ? undefined : fixable ? 'a Helix can correct it' : fr === 'false' ? 'reconstruction included' : fr === 'option' ? 'verified at intake' : 'direct integration',
       })
     }
     cells.push({
@@ -489,7 +498,7 @@ export default function PackageDetailScreen() {
     })
   }
 
-  const overview = vehicle ? factoryOverview(sysFit, vehicle.carplay_boxes) : null
+  const overview = vehicle ? factoryOverview(sysFit, huShown, vehicle.head_unit_type) : null
 
   return (
     <>
@@ -654,12 +663,12 @@ export default function PackageDetailScreen() {
                   </View>
                 ) : null}
 
-                {huOpts.length ? (
+                {huShown.length ? (
                   <View style={{ marginTop: tableTop as any }}>
                     <FilterChipGroup
                       label="Head unit"
                       value={huOpt?.slug ?? ''}
-                      options={huOpts.map((o) => o.slug)}
+                      options={huShown.map((o) => o.slug)}
                       onChange={pickHu}
                       renderOption={(s) => {
                         const o = huOpts.find((x) => x.slug === s)
@@ -668,6 +677,11 @@ export default function PackageDetailScreen() {
                     />
                     {huNote ? (
                       <Text style={{ fontFamily: fonts.body, fontSize: smallSize as any, color: colors.ink, maxWidth: 720, marginBottom: 18 } as any}>{huNote}</Text>
+                    ) : null}
+                    {factoryNeedsHelix ? (
+                      <Text style={{ fontFamily: fonts.body, fontSize: smallSize as any, color: colors.gray, maxWidth: 720, marginBottom: 18 } as any}>
+                        Playing music through this car’s factory head unit takes a Helix processor, which this system doesn’t come with.
+                      </Text>
                     ) : null}
                     {huKind === 'phone' && curDsp?.slug.startsWith('helix-') ? (
                       <FilterChipGroup
@@ -683,9 +697,9 @@ export default function PackageDetailScreen() {
                     ) : null}
                     {dspChoices.length ? (
                       <FilterChipGroup
-                        label={huKind === 'factory' || huKind === 'carplay' || huKind === 'streaming'
+                        label={huSrc === 'factory' || huSrc === 'streaming'
                           ? fullRange === false || (sysFit?.has_sub && fullRange !== true) ? "DSP (no full-range pair from this car's factory head unit: a Helix corrects the signal, or a DSP with 8 inputs sums the factory feeds)" : 'DSP'
-                          : huKind === 'phone' ? 'DSP (with a phone input)' : 'DSP'}
+                          : huSrc === 'phone' ? 'DSP (with a phone input)' : 'DSP'}
                         value={dspOk ? sku : ''}
                         options={dspChoices.map((c) => c.sku)}
                         onChange={(next) => { if (next !== sku) goVariant(next) }}

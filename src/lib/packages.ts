@@ -151,7 +151,7 @@ export type Vehicle = {
   // dash_kit_price is filled from that row's price when the vehicle is read.
   head_unit_type?: string | null
   radio_opening?: string | null
-  dash_kit_part?: { price?: number | string | null } | null
+  dash_kit_part?: { price?: number | string | null; slug?: string | null } | null
   dash_kit_price?: number | string | null
   factory_hu_upgrade?: string | null
   carplay_boxes?: string | null
@@ -177,7 +177,7 @@ const VEHICLE_FIELDS = [
   'truck_wall_width_in', 'truck_wall_height_in', 'truck_ib_wall_depth_in', 'truck_floor_ib_height_in',
   'substage_lane', 'substage_width_in', 'substage_depth_in', 'substage_height_in', 'rear_seat_lift_in', 'substage_pockets', 'cab_format',
   'dash', 'sail', 'truck_rear_floor_ib_option',
-  'head_unit_type', 'radio_opening', 'dash_kit_part.price', 'factory_hu_upgrade', 'carplay_boxes', 'no_door_woofer_location',
+  'head_unit_type', 'radio_opening', 'dash_kit_part.price', 'dash_kit_part.slug', 'factory_hu_upgrade', 'carplay_boxes', 'no_door_woofer_location',
   'rear_seat_fold', 'rear_seat_ski_pass', 'factory_tweeter',
   'factory_audio_system', 'branded_system_name',
 ]
@@ -1477,8 +1477,9 @@ type HeadUnitRow = { slug: string; name: string | null; kind: string | null; rad
 /** The head-unit choices for a car and a system. Radios and CarPlay boxes live in
  * `head_units` (2026-12-02). The system's `systems.head_units` lists the radios it
  * offers; a radio is offered where any radio fits the car (head_unit_type 'any', dash
- * kit known) and its opening matches. The CarPlay box comes from the car: only the box
- * made for its factory screen works (vehicles.carplay_boxes). */
+ * kit known) and its opening matches. vehicles.carplay_boxes lists what was picked for
+ * the car itself: boxes that keep the factory screen (kind 'carplay') and Android head
+ * units made for the car that replace the factory one (kind 'radio', no dash kit). */
 export async function fetchHeadUnitOptions(v: Vehicle | null, sku?: number | string | null): Promise<HeadUnitOption[]> {
   const out: HeadUnitOption[] = [
     { slug: 'factory', kind: 'factory', title: 'Keep the factory head unit', price: 0 },
@@ -1486,8 +1487,10 @@ export async function fetchHeadUnitOptions(v: Vehicle | null, sku?: number | str
   ]
   if (!v) return out
   const boxSlugs = (v.carplay_boxes ?? '').split(',').map((s) => s.trim()).filter(Boolean)
-  const wantBoxes = (v.factory_hu_upgrade ?? '').startsWith('carplay-module') ? boxSlugs : []
-  const opening = v.radio_opening ?? ''
+  const wantBoxes = boxSlugs
+  // a plain factory DIN opening takes a single-DIN head unit with no kit
+  const noKitNeeded = v.dash_kit_part?.slug === 'no-kit-needed-factory-din-opening'
+  const opening = noKitNeeded && v.radio_opening === 'kit-unspecified' ? 'single-din' : v.radio_opening ?? ''
   const openings = opening === 'single-or-double-din' ? ['single-din', 'double-din'] : [opening]
   const radioFits = v.head_unit_type === 'any' && v.dash_kit_price != null && !!opening
   // the system's radios: systems.head_units of the system this sku's version belongs to
@@ -1522,14 +1525,17 @@ export async function fetchHeadUnitOptions(v: Vehicle | null, sku?: number | str
   }
   for (const s of wantBoxes) {
     const r = rows.find((x) => x.slug === s)
-    if (r?.price != null) out.push({ slug: s, kind: 'carplay', title: `Add a CarPlay box: ${r.name ?? s}`, price: Number(r.price) })
+    if (r?.price == null) continue
+    if (isMadeForCarHeadUnit(s)) {
+      out.push({ slug: s, kind: 'radio', title: `New head unit: ${(r.name ?? s).replace(/ - full radio replacement/i, '').replace(/\bradio\b/gi, 'head unit')}`, price: Number(r.price) })
+    } else out.push({ slug: s, kind: 'carplay', title: `Add a CarPlay box: ${(r.name ?? s).replace(/\bradio\b/gi, 'head unit')}`, price: Number(r.price) })
   }
   const kit = Number(v.dash_kit_price)
   // double-DIN radios first, as before
   for (const o of ['double-din', 'single-din'].filter((x) => openings.includes(x))) {
     for (const s of radioSlugs) {
       const r = rows.find((x) => x.slug === s)
-      if (r?.kind === 'radio' && r.radio_opening === o && r.price != null) out.push({ slug: s, kind: 'radio', title: `New head unit: ${r.name ?? s} (with dash kit)`, price: Number(r.price) + kit })
+      if (r?.kind === 'radio' && r.radio_opening === o && r.price != null) out.push({ slug: s, kind: 'radio', title: `New head unit: ${r.name ?? s}${noKitNeeded ? '' : ' (with dash kit)'}`, price: Number(r.price) + kit })
     }
   }
   return out
@@ -1538,12 +1544,12 @@ export async function fetchHeadUnitOptions(v: Vehicle | null, sku?: number | str
 /** Does the factory system give the DSP a signal any processor can use?
  * Decided by factory_path (Brett, 2026-12-11): 'usable' = any processor;
  * 'fixable' = only a Helix, whose input stage corrects the factory signal.
- * 'not-fixable' is not decided yet and keeps the older signal_state reading.
+ * 'not-fixable' = only a Helix too, with the factory head unit at one volume (needsHelix).
  * Null = not known. */
 /** "Your factory audio" (Brett, 2026-12-12): only what this car has and what that means
  * for adding a system. Ways to listen are explained at the head unit choice
  * (headUnitNote). Copy says "factory head unit", never "radio". */
-export function factoryOverview(fit: SystemFit | null, carplayBoxes: string | null | undefined): string[] | null {
+export function factoryOverview(fit: SystemFit | null, headUnits: HeadUnitOption[], headUnitType: string | null | undefined): string[] | null {
   const g = fit?.group
   if (!g) return null
   // "Bose" -> "Your Bose system"; "6 speakers" -> "Your factory 6-speaker system"
@@ -1558,31 +1564,43 @@ export function factoryOverview(fit: SystemFit | null, carplayBoxes: string | nu
   else if (fit?.factory_path === 'usable') out.push(`${sys} gives us a clean, full-range signal, so a new system can connect to it directly.`)
   else if (fit?.factory_path === 'fixable') out.push(`${sys} shapes the sound for its own speakers before the signal reaches us. That shaping is the same at every volume, so a Helix processor can measure it and undo it.`)
   else if (fit?.factory_path === 'not-fixable') out.push('Your factory head unit changes the sound as you change the volume, to suit the factory speakers. A new system playing from it would get those same changes.')
-  if (g === 'replace_radio') out.push('An aftermarket head unit fits this car with a dash kit.')
-  if (g === 'depends_on_version') out.push('Whether an aftermarket head unit fits depends on which factory screen your car has.')
-  if (g === 'helix_fixed' || g === 'volume_dependent') out.push(hasMadeForCarHeadUnit(carplayBoxes)
-    ? 'We know of no standard dash kit for this car, but there is an Android head unit made for it, with CarPlay built in.'
-    : 'We know of no standard dash kit for putting an aftermarket head unit in this car.')
-  return out
+  // What can replace the factory head unit: say only what the choices below offer.
+  const replacements = headUnits.filter((o) => o.kind === 'radio')
+  if (g !== 'clean') {
+    if (replacements.some((o) => !isMadeForCarHeadUnit(o.slug))) out.push('An aftermarket head unit fits this car. The ones we offer are in the head unit choices below.')
+    else if (replacements.length) out.push('We know of no standard dash kit for this car, but there is an Android head unit made for it. It’s in the head unit choices below.')
+    else if (g === 'depends_on_version' || headUnitType === 'depends-on-trim') out.push('Whether an aftermarket head unit fits depends on which factory screen your car has.')
+    else if (headUnitType === 'no-kit' && g !== 'replace_radio') out.push('We know of no standard dash kit for putting an aftermarket head unit in this car.')
+  }
+  return out.length ? out : null
 }
 
-/** vehicles.carplay_boxes holds both boxes that keep the factory screen and Android
- * head units made for the car, which replace it. */
-const hasMadeForCarHeadUnit = (carplayBoxes: string | null | undefined) =>
-  (carplayBoxes ?? '').split(',').some((x) => /radio|head-unit/.test(x))
+/** In vehicles.carplay_boxes: an Android head unit made for the car, not a box. */
+const isMadeForCarHeadUnit = (slug: string) => /radio|head-unit/.test(slug)
+
+/** Does the sound skip the factory head unit? A CarPlay box feeds our processor (the phone's
+ * Bluetooth or the box's own lead), except the Mazda Connect kit, which runs inside the
+ * factory head unit. Such a source needs the same processor input a phone does. */
+export const sourceKind = (o: Pick<HeadUnitOption, 'kind' | 'slug'> | null | undefined): HeadUnitKind =>
+  !o ? 'factory' : o.kind === 'carplay' ? (o.slug.includes('mazda-carplay-usb-hub') ? 'factory' : 'phone') : o.kind
+
+/** The factory signal needs a Helix: to undo fixed shaping ('fixable'), or to run the
+ * factory head unit at one volume when its shaping moves with volume ('not-fixable'). */
+export const needsHelix = (fit: SystemFit | null): boolean =>
+  fit?.factory_path === 'fixable' || fit?.factory_path === 'not-fixable'
 
 /** What choosing a head unit option means for listening, in this car. */
 export function headUnitNote(opt: HeadUnitOption | null, fit: SystemFit | null): string | null {
   if (!opt) return null
   if (opt.kind === 'phone') return 'Your phone connects straight to our processor for music, so the music never passes through the factory head unit. The factory head unit stays for everything else. Its volume knob doesn’t control the music from your phone.'
-  if (opt.kind === 'radio' || /radio|head-unit/.test(opt.slug)) return 'This replaces the factory head unit and sends our processor a clean signal.'
+  if (opt.kind === 'radio') return 'This replaces the factory head unit and sends our processor a clean signal.'
   if (opt.kind === 'streaming') return 'The box plugs into your factory CarPlay connection. Its sound comes through the factory head unit.'
   if (opt.slug.includes('mazda-carplay-usb-hub')) return 'This adds CarPlay to the factory head unit. Its sound comes through the factory head unit.'
   if (opt.kind === 'carplay') return 'The box puts Apple CarPlay and Android Auto on your factory screen. Its music goes to our processor without passing through the factory head unit.'
   if (fit?.tap_point === 'digital-at-amp') return 'We connect at the factory amplifier, so your volume knob controls the new system. The factory sound shaping comes along with it, so for music we recommend playing from your phone instead.'
   if (fit?.factory_path === 'usable') return 'Music, calls and chimes all come from the factory head unit, and its volume knob controls the new system.'
   if (fit?.factory_path === 'fixable') return 'Music, calls and chimes all come from the factory head unit, and its volume knob controls the new system. The Helix processor undoes the factory sound shaping.'
-  if (fit?.factory_path === 'not-fixable') return 'This works best with a Helix processor: the factory head unit stays at the one volume we tune it at, and you change the volume with the Helix remote.'
+  if (fit?.factory_path === 'not-fixable') return 'The factory head unit stays at the one volume we tune it at, and you change the volume with the Helix remote.'
   return null
 }
 
@@ -1610,7 +1628,7 @@ export function dspWorksWith(dsp: DspRow | undefined, kind: HeadUnitKind, fullRa
   const helix = dsp.slug.startsWith('helix-')
   if (kind === 'phone') return helix || /^yes/i.test(String(dsp.bluetooth_streaming ?? '')) || /^yes/i.test(String(dsp.usb_otg_in ?? ''))
   if (kind === 'radio') return true
-  // factory_path 'fixable': the factory signal needs the Helix input stage;
+  // needsHelix: the factory signal needs the Helix input stage;
   // summing on an 8-input DSP does not undo its EQ or delay.
   if (helixOnly) return helix
   const noFullPair = fullRange === false || (factorySub === true && fullRange !== true)
