@@ -27,7 +27,7 @@ const uniq = (xs: (string | null | undefined)[]) => [...new Set(xs.filter((x): x
 function carFacts(rows: Vehicle[]): SpecCell[] {
   const cells: SpecCell[] = []
   const bodies = bodyOptions(rows, {})
-  if (bodies.length) cells.push({ label: bodies.length > 1 ? 'Body styles' : 'Body style', value: bodies.join(', ') })
+  if (bodies.length && bodies.join() !== 'Truck') cells.push({ label: bodies.length > 1 ? 'Body styles' : 'Body style', value: bodies.join(', ') })
   const cabs = cabOptions(rows, {})
   if (cabs.length) cells.push({ label: cabs.length > 1 ? 'Cabs' : 'Cab', value: cabs.join(', ') })
   const cargo = rows.map((r) => Number(r.luggage_volume_cuft)).filter((x) => x > 0)

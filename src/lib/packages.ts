@@ -318,6 +318,12 @@ export function answersFor(v: Vehicle, sys?: string, seat?: string): CarAnswers 
   }
 }
 
+/** The trim step's name in the breadcrumb: "LT, factory 6-speaker system". */
+export function trimStepName(variant: string, audio: string): string {
+  const s = [variant, audio].filter(Boolean).join(', ') || 'Your car'
+  return s[0].toUpperCase() + s.slice(1)
+}
+
 /** The picker labels of the factory systems a car came with: 'Base: 6 speakers | Bose: Bose' -> Base, Bose. */
 export function factorySystemLabels(v: Pick<Vehicle, 'branded_system_name'>): string[] {
   return distinct((v.branded_system_name ?? '').split('|').map((x) => x.split(':')[0].trim()))

@@ -55,6 +55,7 @@ import {
   SYSTEM_COPY,
   answersFor,
   trimHref,
+  trimStepName,
   vehicleHref,
   factorySystemName,
   headUnitNote,
@@ -523,8 +524,8 @@ export default function PackageDetailScreen() {
   // ---- breadcrumb: Home / Vehicle / Trim / System ----------------------------
   const answers = vehicle ? answersFor(vehicle, sys, seat) : null
   const trimCrumb = vehicle
-    ? [vehicleVariant(vehicle), vehicle.powertrain && vehicle.powertrain !== 'ICE' ? powertrainLabel(vehicle.powertrain) : '', sysFit?.name ? factorySystemName(sysFit.name) : '']
-      .filter(Boolean).join(', ') || 'Your car'
+    ? trimStepName([vehicleVariant(vehicle), vehicle.powertrain && vehicle.powertrain !== 'ICE' ? powertrainLabel(vehicle.powertrain) : ''].filter(Boolean).join(', '),
+      sysFit?.name ? factorySystemName(sysFit.name) : '')
     : ''
   const systemName = pkg?.system != null ? SYSTEM_COPY[pkg.system]?.name ?? 'System' : 'System'
   const crumbs = [

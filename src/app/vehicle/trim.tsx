@@ -30,6 +30,7 @@ import {
   readAnswers,
   seriesOptions,
   trimOptions,
+  trimStepName,
   vehicleHref,
   vehicleName,
   vehicleVariant,
@@ -225,7 +226,7 @@ export default function TrimScreen() {
     ? [vehicleVariant(vehicle), vehicle.powertrain && vehicle.powertrain !== 'ICE' ? powertrainLabel(vehicle.powertrain) : ''].filter(Boolean).join(', ')
     : trim
   const audioName = chosenAudio ? factorySystemName(chosenAudio.system_name || chosenAudio.label) : ''
-  const trimCrumb = [variant, audioName].filter(Boolean).join(', ') || 'Your car'
+  const trimCrumb = trimStepName(variant, audioName)
 
   const pick = (key: string, value: string) => router.setParams({ [key]: value } as any)
   const seatQ: Question[] = [
