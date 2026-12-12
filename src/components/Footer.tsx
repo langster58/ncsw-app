@@ -18,7 +18,6 @@ const COLS: Col[] = [
     h: 'Systems',
     links: [
       ['Find your car', '/#find'],
-      ['All packages', '/packages'],
       ['Enclosure modeler', '/modeler'],
     ],
   },

@@ -77,6 +77,8 @@ export type Vehicle = {
   trim: string | null
   powertrain: string | null
   body_style: string | null
+  // separates a 2-door and a 4-door sold under the same name, trim and body
+  doors?: number | string | null
   vehicle_category: string | null
   segment: string | null
   cab_type: string | null
@@ -168,7 +170,7 @@ export type Vehicle = {
 }
 
 const VEHICLE_FIELDS = [
-  'vehicle_id', 'year', 'make', 'model', 'series', 'trim', 'powertrain', 'body_style',
+  'vehicle_id', 'year', 'make', 'model', 'series', 'trim', 'powertrain', 'body_style', 'doors',
   'vehicle_category', 'segment', 'cab_type', 'cab_type_name',
   'luggage_volume_cuft', 'acoustic_volume_cuft',
   'boot_width_in', 'boot_height_in', 'boot_depth_in',
@@ -266,6 +268,74 @@ export function vehicleVariant(
   >,
 ): string {
   return [v.cab_type_name, displayTrim(v) || engineSpecLabel(v)].filter(Boolean).join(' ')
+}
+
+// ---- the car in the address -------------------------------------------------
+// Home / Vehicle / Trim / System (Brett, 2026-12-12). The address of each page
+// holds the answers so far, so every breadcrumb step links back with them kept
+// and a customer can save or share their exact car. A page reads an answer only
+// where its car asks that question, so an answer that no longer applies is harmless.
+export type CarAnswers = {
+  year: string
+  make: string
+  model: string
+  trim?: string
+  series?: string
+  body?: string
+  doors?: string
+  cab?: string
+  engine?: string
+  /** the factory audio system's id (factory_audio_systems) */
+  sys?: string
+  /** 'folds' | 'fixed' */
+  seat?: string
+}
+
+/** The series answer for the plain model where others carry a series name (F-250 vs F-250 Super Duty). */
+export const PLAIN_SERIES = 'none'
+
+const ANSWER_KEYS = ['year', 'make', 'model', 'trim', 'series', 'body', 'doors', 'cab', 'engine', 'sys', 'seat'] as const
+
+/** Answers read from a page's query string. */
+export function readAnswers(params: Record<string, unknown>): CarAnswers {
+  const out: Record<string, string> = { year: '', make: '', model: '' }
+  for (const k of ANSWER_KEYS) if (typeof params[k] === 'string' && params[k]) out[k] = params[k] as string
+  return out as CarAnswers
+}
+
+function carHref(path: string, a: CarAnswers): string {
+  return `${path}?${ANSWER_KEYS.filter((k) => a[k]).map((k) => `${k}=${encodeURIComponent(a[k] as string)}`).join('&')}`
+}
+export const vehicleHref = (a: CarAnswers) => carHref('/vehicle', a)
+export const trimHref = (a: CarAnswers) => carHref('/vehicle/trim', a)
+
+/** The answers that lead to one vehicle row. */
+export function answersFor(v: Vehicle, sys?: string, seat?: string): CarAnswers {
+  return {
+    year: String(v.year), make: v.make, model: v.model,
+    trim: displayTrim(v) ?? '', series: v.series ?? PLAIN_SERIES, body: v.body_style ?? '',
+    doors: v.doors != null ? String(v.doors) : '', cab: v.cab_type_name ?? '', engine: engineKey(v), sys, seat,
+  }
+}
+
+/** The picker labels of the factory systems a car came with: 'Base: 6 speakers | Bose: Bose' -> Base, Bose. */
+export function factorySystemLabels(v: Pick<Vehicle, 'branded_system_name'>): string[] {
+  return distinct((v.branded_system_name ?? '').split('|').map((x) => x.split(':')[0].trim()))
+}
+
+// What each system is, in the customer's words (systems.id -> copy). A car's
+// trim page lists systems, one card each; the speaker, bass and DSP choices are
+// made on the system's own page (Brett, 2026-11-27: one system with choices).
+export const SYSTEM_COPY: Record<number, { name: string; blurb: string }> = {
+  1: { name: 'Two-way system', blurb: '6.5 in speakers in the front doors, tweeters up front, subwoofers in the trunk.' },
+  2: { name: 'Under-seat system', blurb: '8 in woofers under the front seats, 4 in speakers in the doors, tweeters up front, subwoofers in the trunk.' },
+  3: { name: 'Two-way with a front sub', blurb: 'The two-way system plus a 10 in sub through the floor under a front seat, so the bass sits up front with the music.' },
+  4: { name: 'Two-way with two front subs', blurb: 'The two-way system plus two subs through the floor under the front seats, for centered bass up front.' },
+  6: { name: 'Wideband system', blurb: 'A small full-range speaker up high plays the voice, on a post or in the factory dash spot; 6.5 in speakers in the doors play the midbass; subwoofers in the trunk.' },
+  5: { name: 'Two-way with two sealed front subs', blurb: 'The two-way system plus two 8 in subs in sealed boxes under the front seats, no cutting into the floor.' },
+  7: { name: 'Wideband system with a front sub', blurb: 'The wideband system plus a 10 in sub through the floor under a front seat, so the bass sits up front with the music.' },
+  8: { name: 'Wideband system with two front subs', blurb: 'The wideband system plus two subs through the floor under the front seats, for centered bass up front.' },
+  9: { name: 'Wideband system with two sealed front subs', blurb: 'The wideband system plus two 8 in subs in sealed boxes under the front seats, no cutting into the floor.' },
 }
 
 export type VehiclePick = {
@@ -1546,29 +1616,33 @@ export async function fetchHeadUnitOptions(v: Vehicle | null, sku?: number | str
  * 'fixable' = only a Helix, whose input stage corrects the factory signal.
  * 'not-fixable' = only a Helix too, with the factory head unit at one volume (needsHelix).
  * Null = not known. */
-/** "Your factory audio" (Brett, 2026-12-12): only what this car has and what that means
+/** "6 speakers" -> "factory 6-speaker system"; "Bose" -> "Bose system". */
+export function factorySystemName(raw: string | null | undefined): string {
+  const name = (raw ?? '').split(' – ')[0].replace(/\s+system$/i, '').trim()
+  const count = name.match(/^(\d+) speakers?$/i)
+  return count ? `factory ${count[1]}-speaker system`
+    : /^premium( audio)?$/i.test(name) ? 'factory premium system'
+      : !name || /^(base|factory audio|am\/fm)/i.test(name) ? 'factory system'
+        : `${name} system`
+}
+
+/** "Your factory audio" on the trim page (Brett, 2026-12-12): only what this car has and what that means
  * for adding a system. Ways to listen are explained at the head unit choice
  * (headUnitNote). Copy says "factory head unit", never "radio". */
 export function factoryOverview(fit: SystemFit | null, headUnits: HeadUnitOption[], headUnitType: string | null | undefined): string[] | null {
   const g = fit?.group
   if (!g) return null
-  // "Bose" -> "Your Bose system"; "6 speakers" -> "Your factory 6-speaker system"
-  const name = (fit?.name ?? '').split(' – ')[0].replace(/\s+system$/i, '').trim()
-  const count = name.match(/^(\d+) speakers?$/i)
-  const sys = count ? `Your factory ${count[1]}-speaker system`
-    : /^premium( audio)?$/i.test(name) ? 'Your factory premium system'
-      : !name || /^(base|factory audio|am\/fm)/i.test(name) ? 'Your factory system'
-        : `Your ${name} system`
+  const sys = `Your ${factorySystemName(fit?.name)}`
   const out: string[] = []
   if (fit?.tap_point === 'digital-at-amp') out.push(`${sys} has its own amplifier. The factory head unit sends it music at one fixed level, and the amplifier sets the volume and shapes the sound for the factory speakers. That shaping isn’t made for new speakers, so a new system needs a cleaner source for music.`)
   else if (fit?.factory_path === 'usable') out.push(`${sys} gives us a clean, full-range signal, so a new system can connect to it directly.`)
   else if (fit?.factory_path === 'fixable') out.push(`${sys} shapes the sound for its own speakers before the signal reaches us. That shaping is the same at every volume, so a Helix processor can measure it and undo it.`)
   else if (fit?.factory_path === 'not-fixable') out.push('Your factory head unit changes the sound as you change the volume, to suit the factory speakers. A new system playing from it would get those same changes.')
-  // What can replace the factory head unit: say only what the choices below offer.
+  // What can replace the factory head unit: say only what the system pages offer.
   const replacements = headUnits.filter((o) => o.kind === 'radio')
   if (g !== 'clean') {
-    if (replacements.some((o) => !isMadeForCarHeadUnit(o.slug))) out.push('An aftermarket head unit fits this car. The ones we offer are in the head unit choices below.')
-    else if (replacements.length) out.push('We know of no standard dash kit for this car, but there is an Android head unit made for it. It’s in the head unit choices below.')
+    if (replacements.some((o) => !isMadeForCarHeadUnit(o.slug))) out.push('An aftermarket head unit fits this car. The ones we offer are in the head unit choices on each system’s page.')
+    else if (replacements.length) out.push('We know of no standard dash kit for this car, but there is an Android head unit made for it. It’s in the head unit choices on each system’s page.')
     else if (g === 'depends_on_version' || headUnitType === 'depends-on-trim') out.push('Whether an aftermarket head unit fits depends on which factory screen your car has.')
     else if (headUnitType === 'no-kit' && g !== 'replace_radio') out.push('We know of no standard dash kit for putting an aftermarket head unit in this car.')
   }

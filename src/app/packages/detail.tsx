@@ -23,6 +23,7 @@ import {
 } from '@/ui'
 import { SiteNav, type NavLinkItem } from '@/components/SiteNav'
 import { Footer } from '@/components/Footer'
+import { Breadcrumb } from '@/components/Breadcrumb'
 import { Band, PdpSection, PhotoSlot, SysRow, useVal } from '@/components/PdpBlocks'
 import {
   dspForSystem,
@@ -51,7 +52,11 @@ import {
   fetchPackageComponents,
   fetchVehicleById,
   fetchAudioOptions,
-  factoryOverview,
+  SYSTEM_COPY,
+  answersFor,
+  trimHref,
+  vehicleHref,
+  factorySystemName,
   headUnitNote,
   needsHelix,
   sourceKind,
@@ -455,7 +460,7 @@ export default function PackageDetailScreen() {
     const sys = vehicle.branded_system_name
     const fr = String(vehicle.has_fullrange_output ?? '')
     if (huOpt && sysFit?.group) {
-      // "Your factory audio" below describes the signal; this says what happens to the head unit.
+      // "Your factory audio" on the trim page describes the signal; this says what happens to the head unit.
       p2 = huKind === 'radio'
         ? 'The factory head unit comes out and the new one goes in its place.'
         : 'The factory head unit stays in the dash, and your chimes and prompts keep working.'
@@ -515,7 +520,21 @@ export default function PackageDetailScreen() {
     })
   }
 
-  const overview = vehicle ? factoryOverview(sysFit, huShown, vehicle.head_unit_type) : null
+  // ---- breadcrumb: Home / Vehicle / Trim / System ----------------------------
+  const answers = vehicle ? answersFor(vehicle, sys, seat) : null
+  const trimCrumb = vehicle
+    ? [vehicleVariant(vehicle), vehicle.powertrain && vehicle.powertrain !== 'ICE' ? powertrainLabel(vehicle.powertrain) : '', sysFit?.name ? factorySystemName(sysFit.name) : '']
+      .filter(Boolean).join(', ') || 'Your car'
+    : ''
+  const systemName = pkg?.system != null ? SYSTEM_COPY[pkg.system]?.name ?? 'System' : 'System'
+  const crumbs = [
+    { label: 'Home', href: '/' },
+    ...(vehicle && answers ? [
+      { label: [vehicle.year, vehicle.make, vehicle.model].join(' '), href: vehicleHref(answers) },
+      { label: trimCrumb, href: trimHref(answers) },
+    ] : []),
+    { label: systemName },
+  ]
 
   return (
     <>
@@ -527,11 +546,7 @@ export default function PackageDetailScreen() {
         <SiteNav links={NAV_LINKS} phone={PHONE} />
         <ScrollView style={{ flex: 1, backgroundColor: colors.white }} contentContainerStyle={{ flexGrow: 1 }}>
           <Container>
-            <View style={{ paddingTop: 18, flexDirection: 'row', gap: 10, alignItems: 'center' }}>
-              <Eyebrow>Packages</Eyebrow>
-              <Eyebrow>/</Eyebrow>
-              <Eyebrow tone="accent">Package detail</Eyebrow>
-            </View>
+            <Breadcrumb items={crumbs} />
           </Container>
 
           {state === 'loading' ? (
@@ -553,17 +568,14 @@ export default function PackageDetailScreen() {
                 <Text style={{ fontFamily: fonts.body, fontSize: smallSize, color: colors.gray, maxWidth: 560 } as any}>
                   {state === 'notoffered' && vehicle?.substage_not_offered_reason ? vehicle.substage_not_offered_reason
                     : state === 'nocar' ? 'Every system is designed and priced for a particular car.'
-                    : state === 'question' ? 'Choose it on the packages page and answer the questions there, and we will show the systems that fit it.'
-                    : state === 'notoffered' ? 'The packages page shows the systems that are.'
+                    : state === 'question' ? 'Answer the questions on your car’s page, and we will show the systems that fit it.'
+                    : state === 'notoffered' ? 'Your car’s page shows the systems that are.'
                     : (<>
-                  The offering is curated continuously; a package can be superseded between visits. Pick your
-                  vehicle on the packages page to see the systems currently engineered for it.
+                  Pick your car to see the systems designed for it.
                   </>)}
                 </Text>
                 {state === 'error' ? null : (
-                  <Link variant="text" href={(vehicle
-                    ? `/packages?year=${encodeURIComponent(String(vehicle.year))}&make=${encodeURIComponent(vehicle.make)}&model=${encodeURIComponent(vehicle.model)}`
-                    : '/packages') as any}>
+                  <Link variant="text" href={answers ? trimHref(answers) : '/packages'}>
                     {vehicle ? `Systems for the ${vehicleName}` : 'Pick your car'}
                   </Link>
                 )}
@@ -587,7 +599,7 @@ export default function PackageDetailScreen() {
 
               {/* 01 / Overview */}
               <PdpSection>
-                <Band index="01" label="Overview" action={vehicle ? 'All systems for this car' : 'All packages'} actionHref="/packages" />
+                <Band index="01" label="Overview" action={vehicle ? 'All systems for this car' : 'Find your car'} actionHref={answers ? trimHref(answers) : '/packages'} />
                 <View style={{ marginBottom: gap } as any}>
                   <Heading level="h2sm">{title}</Heading>
                 </View>
@@ -611,17 +623,6 @@ export default function PackageDetailScreen() {
                       {vehicle ? 'This car, on record' : 'This system, on record'}
                     </Text>
                     <SpecStrip cells={cells} />
-                  </View>
-                ) : null}
-
-                {overview ? (
-                  <View style={{ marginTop: stripTop as any, gap: 10 }}>
-                    <Text style={{ fontFamily: fonts.body, fontWeight: '600', fontSize: metaSize as any, color: colors.gray } as any}>
-                      Your factory audio
-                    </Text>
-                    {overview.map((t, i) => (
-                      <Text key={i} style={{ fontFamily: fonts.body, fontSize: smallSize as any, color: colors.ink, maxWidth: 720 } as any}>{t}</Text>
-                    ))}
                   </View>
                 ) : null}
               </PdpSection>

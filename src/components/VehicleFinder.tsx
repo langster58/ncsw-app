@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react'
 import { Platform, Pressable, Text, View } from 'react-native'
 import { useViewport } from '@/ui/viewport'
 import { Button, Dropdown, IconClose, colors, fonts, type, useFluidPx } from '@/ui'
-import { fetchMakes, fetchModels, fetchYears } from '@/lib/packages'
+import { fetchMakes, fetchModels, fetchYears, vehicleHref } from '@/lib/packages'
 import { CarPicker, type Car } from './CarPicker'
 
 // VehicleFinder — year, make, model, then straight to the systems for that
@@ -10,8 +10,8 @@ import { CarPicker, type Car } from './CarPicker'
 // "Find your car" points at) and again at the end of the page. Trim and the
 // factory sound system are asked on the vehicle's own page, not here.
 //
-// Until the vehicle pages exist, "See systems" opens the packages page with the
-// vehicle already chosen (/packages?year=&make=&model=).
+// "See systems" opens the vehicle's page (/vehicle?year=&make=&model=), which
+// asks for the trim.
 //
 // On a phone (760 px and narrower) the row is replaced by a line of direction
 // and one button that opens a full-screen picker (CarPicker): four fields do not
@@ -25,11 +25,6 @@ import { CarPicker, type Car } from './CarPicker'
 const STORE_KEY = 'ncsw_vehicle'
 
 type Picked = { year: string; make: string; model: string }
-
-function systemsHref(v: Picked) {
-  const q = new URLSearchParams({ year: v.year, make: v.make, model: v.model })
-  return `/packages?${q.toString()}`
-}
 
 function readRemembered(): Picked | null {
   try {
@@ -123,14 +118,14 @@ export function VehicleFinder({ nativeID }: { nativeID?: string }) {
     if (!ready) return
     const v = { year, make, model }
     remember(v)
-    if (Platform.OS === 'web' && typeof window !== 'undefined') window.location.href = systemsHref(v)
+    if (Platform.OS === 'web' && typeof window !== 'undefined') window.location.href = vehicleHref(v)
   }
 
   const [pickerOpen, setPickerOpen] = useState(false)
   function chosen(v: Car) {
     remember(v)
     // replace the picker's history entry, so back from the car page returns here
-    if (Platform.OS === 'web' && typeof window !== 'undefined') window.location.replace(systemsHref(v))
+    if (Platform.OS === 'web' && typeof window !== 'undefined') window.location.replace(vehicleHref(v))
   }
 
   return (
