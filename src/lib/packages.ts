@@ -1471,7 +1471,7 @@ export async function fetchSystemChoices(sku: string, vehicle: Vehicle | null): 
 export type HeadUnitKind = 'factory' | 'phone' | 'carplay' | 'streaming' | 'radio'
 export type HeadUnitOption = { slug: string; kind: HeadUnitKind; title: string; price: number }
 
-type AccessoryRow = { slug: string; name: string | null; price: number | string | null; category?: string | null; description?: string | null }
+type AccessoryRow = { slug: string; name: string | null; price: number | string | null; category?: string | null }
 type HeadUnitRow = { slug: string; name: string | null; kind: string | null; radio_opening: string | null; for_makes: string | null; price: number | string | null }
 
 /** The head-unit choices for a car and a system. Radios and CarPlay boxes live in
@@ -1626,7 +1626,7 @@ export function factoryFullRange(v: Pick<Vehicle, 'has_fullrange_output'> | null
 export function dspWorksWith(dsp: DspRow | undefined, kind: HeadUnitKind, fullRange: boolean | null, factorySub: boolean | null = null, helixOnly = false): boolean {
   if (!dsp) return false
   const helix = dsp.slug.startsWith('helix-')
-  if (kind === 'phone') return helix || /^yes/i.test(String(dsp.bluetooth_streaming ?? '')) || /^yes/i.test(String(dsp.usb_otg_in ?? ''))
+  if (kind === 'phone') return !!dsp.phone_adapters?.length || /^yes/i.test(String(dsp.bluetooth_streaming ?? '')) || /^yes/i.test(String(dsp.usb_otg_in ?? ''))
   if (kind === 'radio') return true
   // needsHelix: the factory signal needs the Helix input stage;
   // summing on an 8-input DSP does not undo its EQ or delay.
@@ -1639,28 +1639,23 @@ export function dspWorksWith(dsp: DspRow | undefined, kind: HeadUnitKind, fullRa
 export type DspRow = {
   slug: string; brand?: string | null; model?: string | null; price?: number | string | null
   bluetooth_streaming?: string | null; usb_otg_in?: string | null; optical_in?: string | null; inputs?: string | number | null
-  remote?: string | null; remote_required_on_digital?: boolean | null
+  /** Accessories slugs: the remote that comes with it, the one offered as an upgrade, and the USB adapters a phone can use. */
+  remote?: string | null; upgrade_remote?: string | null; phone_adapters?: string[] | null
 }
 
 export async function fetchDspRows(): Promise<DspRow[]> {
   return getItems<DspRow>('dsp_processors', {
-    fields: ['slug', 'brand', 'model', 'price', 'bluetooth_streaming', 'usb_otg_in', 'optical_in', 'inputs', 'remote', 'remote_required_on_digital'],
+    fields: ['slug', 'brand', 'model', 'price', 'bluetooth_streaming', 'usb_otg_in', 'optical_in', 'inputs', 'remote', 'upgrade_remote', 'phone_adapters'],
     limit: 50,
   }).catch(() => [] as DspRow[])
 }
 
-/** Extra parts the phone choice adds for a DSP: the USB-to-optical adapter on a
- * Helix (the customer picks charging or not). */
-export const PHONE_ADAPTERS = ['acc-dsd-tech-sh-au02a', 'acc-cubilux-usbc-spdif-charging']
-/** Every Helix comes with the Conductor remote; the Director is an upgrade that takes its
- * place (Brett, 2026-12-12). Offered once the accessories table has a price for it. */
-export const HELIX_CONDUCTOR = 'acc-helix-conductor'
-export const HELIX_DIRECTOR = 'acc-helix-director'
-export async function fetchAccessoryPrices(slugs: string[]): Promise<Record<string, { name: string; price: number; description: string | null }>> {
+/** Names and prices of accessories, by slug. */
+export async function fetchAccessoryPrices(slugs: string[]): Promise<Record<string, { name: string; price: number }>> {
   if (!slugs.length) return {}
-  const rows = await getItems<AccessoryRow>('accessories', { filter: { slug: { _in: slugs } }, fields: ['slug', 'name', 'price', 'description'], limit: 50 }).catch(() => [] as AccessoryRow[])
-  const out: Record<string, { name: string; price: number; description: string | null }> = {}
-  for (const r of rows) if (r.price != null) out[r.slug] = { name: r.name ?? r.slug, price: Number(r.price), description: r.description ?? null }
+  const rows = await getItems<AccessoryRow>('accessories', { filter: { slug: { _in: slugs } }, fields: ['slug', 'name', 'price'], limit: 50 }).catch(() => [] as AccessoryRow[])
+  const out: Record<string, { name: string; price: number }> = {}
+  for (const r of rows) if (r.price != null) out[r.slug] = { name: r.name ?? r.slug, price: Number(r.price) }
   return out
 }
 

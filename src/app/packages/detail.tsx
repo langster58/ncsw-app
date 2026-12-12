@@ -45,9 +45,6 @@ import {
   dspWorksWith,
   fetchDspRows,
   type DspRow,
-  HELIX_CONDUCTOR,
-  HELIX_DIRECTOR,
-  PHONE_ADAPTERS,
   fetchAccessoryPrices,
   type SystemFit,
   fetchSystemFit,
@@ -203,10 +200,10 @@ export default function PackageDetailScreen() {
   const [choices, setChoices] = useState<{ front: SystemChoice[]; frontSub: SystemChoice[]; bass: SystemChoice[]; dsp: (SystemChoice & { dsp: string | null })[] }>({ front: [], frontSub: [], bass: [], dsp: [] })
   const [huOpts, setHuOpts] = useState<HeadUnitOption[]>([])
   const [hu, setHu] = useState(typeof params.hu === 'string' ? params.hu : 'factory')
-  const [adapter, setAdapter] = useState(typeof params.ad === 'string' && PHONE_ADAPTERS.includes(params.ad) ? params.ad : PHONE_ADAPTERS[0])
+  const [adapter, setAdapter] = useState(typeof params.ad === 'string' ? params.ad : '')
   const [dspRows, setDspRows] = useState<DspRow[]>([])
-  const [accPrices, setAccPrices] = useState<Record<string, { name: string; price: number; description: string | null }>>({})
-  const [director, setDirector] = useState(params.rm === 'director')
+  const [accPrices, setAccPrices] = useState<Record<string, { name: string; price: number }>>({})
+  const [upgradeRemote, setUpgradeRemote] = useState(params.rm === 'upgrade')
   const [sysFit, setSysFit] = useState<SystemFit | null>(null)
   const [state, setState] = useState<'loading' | 'ready' | 'missing' | 'nocar' | 'question' | 'notoffered' | 'error'>('loading')
 
@@ -299,7 +296,7 @@ export default function PackageDetailScreen() {
         if (!asked || (d && !dspWorksWith(d, sourceKind(asked), fr, fit?.has_sub ?? null, needsHelix(fit)))) {
           setHu(d && !dspWorksWith(d, 'factory', fr, fit?.has_sub ?? null, needsHelix(fit)) && dspWorksWith(d, 'phone', fr) ? 'phone' : 'factory')
         }
-        setAccPrices(await fetchAccessoryPrices([...PHONE_ADAPTERS, HELIX_CONDUCTOR, HELIX_DIRECTOR]).catch(() => ({})))
+        setAccPrices(await fetchAccessoryPrices([...new Set(dr.flatMap((x) => [x.remote, x.upgrade_remote, ...(x.phone_adapters ?? [])]).filter((x): x is string => !!x))]).catch(() => ({})))
         if (!live) return
         const bo = await fetchBoxOptions().catch(() => [] as BoxOption[])
         if (!live) return
@@ -360,17 +357,22 @@ export default function PackageDetailScreen() {
   const withAmps = ampPicks.length && firstAmp >= 0
     ? [...components.slice(0, firstAmp), ...pickedAmps, ...components.slice(firstAmp).filter((c) => !isAmp(c))]
     : components
-  // Every Helix comes with the Conductor; the Director takes its place as an upgrade.
-  const directorStep = accPrices[HELIX_DIRECTOR] && accPrices[HELIX_CONDUCTOR] ? accPrices[HELIX_DIRECTOR].price - accPrices[HELIX_CONDUCTOR].price : null
-  const directorExtra = (dspSlug: string | null | undefined) => (director && directorStep != null && dspSlug?.startsWith('helix-') ? directorStep : 0)
-  const shown = directorExtra(pkg?.dsp_id) > 0
-    ? withAmps.map((c) => (c.slug === HELIX_CONDUCTOR
-      ? { ...c, slug: HELIX_DIRECTOR, row: { ...(c.row ?? {}), slug: HELIX_DIRECTOR, ...accPrices[HELIX_DIRECTOR], image_filename: null } as ResolvedComponent['row'] }
-      : c))
+  const dspRow = (slug: string | null | undefined) => dspRows.find((d) => d.slug === slug)
+  const curDsp = dspRow(pkg?.dsp_id)
+  // A DSP comes with its `remote`; its `upgrade_remote` takes that one's place for the difference in price.
+  const remoteStep = (d: DspRow | undefined) => {
+    const from = d?.remote ? accPrices[d.remote] : undefined
+    const to = d?.upgrade_remote ? accPrices[d.upgrade_remote] : undefined
+    return from && to ? Math.round((to.price - from.price) * 100) / 100 : null
+  }
+  const remoteExtra = (d: DspRow | undefined) => (upgradeRemote ? remoteStep(d) ?? 0 : 0)
+  const upgraded = upgradeRemote && remoteStep(curDsp) != null && curDsp?.upgrade_remote ? { slug: curDsp.upgrade_remote, ...accPrices[curDsp.upgrade_remote] } : null
+  const shown = upgraded
+    ? withAmps.map((c) => (c.slug === curDsp?.remote ? { ...c, slug: upgraded.slug, row: { ...(c.row ?? {}), ...upgraded } as ResolvedComponent['row'] } : c))
     : withAmps
 
   const partsBase = pkg?.price_total != null ? Number(pkg.price_total) + ampExtra : null
-  const partsN = partsBase != null ? partsBase + directorExtra(pkg?.dsp_id) : partsBase
+  const partsN = partsBase != null ? partsBase + remoteExtra(curDsp) : partsBase
   const baseInstallN = pkg?.install_price != null ? Number(pkg.install_price) : null
   const option = options.find((o) => o.slug === chosen) ?? options[0] ?? null
   const materials = boxOptions.filter((b) => b.kind === 'material')
@@ -391,8 +393,6 @@ export default function PackageDetailScreen() {
   const huNote = headUnitNote(huOpt, sysFit)
   const huSrc = sourceKind(huOpt)
   const fullRange = factoryFullRange(vehicle, sysFit)
-  const dspRow = (slug: string | null | undefined) => dspRows.find((d) => d.slug === slug)
-  const curDsp = dspRow(pkg?.dsp_id)
   const dspOk = !dspRows.length || dspWorksWith(curDsp, huSrc, fullRange, sysFit?.has_sub ?? null, needsHelix(sysFit))
   const dspChoices = choices.dsp.filter((c) => !dspRows.length || dspWorksWith(dspRow(c.dsp), huSrc, fullRange, sysFit?.has_sub ?? null, needsHelix(sysFit)))
   // Only head unit options some processor of this system can take are offered.
@@ -400,16 +400,20 @@ export default function PackageDetailScreen() {
     .some((d) => dspWorksWith(d, sourceKind(o), fullRange, sysFit?.has_sub ?? null, needsHelix(sysFit)))
   const huShown = huOpts.filter(huWorks)
   const factoryNeedsHelix = needsHelix(sysFit) && huShown.length > 0 && !huShown.some((o) => o.kind === 'factory')
+  // The USB adapter that takes a phone into this DSP: the one picked, or its first.
+  const adaptersOf = (d: DspRow | undefined) => (d?.phone_adapters ?? []).filter((a) => accPrices[a])
+  const adapterFor = (d: DspRow | undefined) => adaptersOf(d).find((a) => a === adapter) ?? adaptersOf(d)[0]
   const phoneLinesFor = (d: DspRow | undefined) => {
     const lines: { label: string; value: number }[] = []
     // The DSP's remote is already one of the system's components (withDsps), so it is never added here.
-    if (huKind === 'phone' && d?.slug.startsWith('helix-') && accPrices[adapter]) lines.push({ label: `Phone adapter: ${accPrices[adapter].name}`, value: accPrices[adapter].price })
+    const a = huKind === 'phone' ? adapterFor(d) : undefined
+    if (a) lines.push({ label: accPrices[a].name, value: accPrices[a].price })
     return lines
   }
   const phoneLines = phoneLinesFor(curDsp)
   const huN = (huOpt?.price ?? 0) + phoneLines.reduce((a, l) => a + l.value, 0)
   const goVariant = (next: string, nextHu = hu) =>
-    router.replace(`/packages/detail?sku=${next}${vid ? `&vid=${vid}` : ''}${sys ? `&sys=${sys}` : ''}${seat ? `&seat=${seat}` : ''}&hu=${nextHu}${adapter ? `&ad=${adapter}` : ''}${director ? '&rm=director' : ''}${(['door', 'front_sub', 'sub'] as const).map((j) => (amps[j] ? `&${AMP_PARAM[j]}=${encodeURIComponent(amps[j])}` : '')).join('')}` as any)
+    router.replace(`/packages/detail?sku=${next}${vid ? `&vid=${vid}` : ''}${sys ? `&sys=${sys}` : ''}${seat ? `&seat=${seat}` : ''}&hu=${nextHu}${adapter ? `&ad=${adapter}` : ''}${upgradeRemote ? '&rm=upgrade' : ''}${(['door', 'front_sub', 'sub'] as const).map((j) => (amps[j] ? `&${AMP_PARAM[j]}=${encodeURIComponent(amps[j])}` : '')).join('')}` as any)
   const pickHu = (slug: string) => {
     const kind = sourceKind(huOpts.find((o) => o.slug === slug))
     setHu(slug)
@@ -431,7 +435,7 @@ export default function PackageDetailScreen() {
   const pickedInstallExtra = subStageN != null ? subStageN - cheapestInstall : 0
   const choiceTotal = (c: SystemChoice, dspSlug: string | null | undefined, sameBass: boolean) =>
     c.price == null ? null
-      : c.price + (['door', 'front_sub', 'sub'] as const).reduce((a, j) => a + (j === 'sub' && c.wholeCarAmps?.includes(amps.door) ? 0 : c.ampExtras?.[j]?.[matchAmp(Object.keys(c.ampExtras[j] ?? {}), amps[j]) ?? ''] ?? 0), 0) + tweeterN + directorExtra(dspSlug) + (huOpt?.price ?? 0) + phoneLinesFor(dspRow(dspSlug)).reduce((a, l) => a + l.value, 0) + (sameBass ? pickedInstallExtra : 0)
+      : c.price + (['door', 'front_sub', 'sub'] as const).reduce((a, j) => a + (j === 'sub' && c.wholeCarAmps?.includes(amps.door) ? 0 : c.ampExtras?.[j]?.[matchAmp(Object.keys(c.ampExtras[j] ?? {}), amps[j]) ?? ''] ?? 0), 0) + tweeterN + remoteExtra(dspRow(dspSlug)) + (huOpt?.price ?? 0) + phoneLinesFor(dspRow(dspSlug)).reduce((a, l) => a + l.value, 0) + (sameBass ? pickedInstallExtra : 0)
 
   // ---- generated copy (package grain + vehicle grain) -----------------------
   const sub = components.find((c) => c.collection === 'subwoofers')
@@ -633,7 +637,15 @@ export default function PackageDetailScreen() {
                   </Lead>
                 </View>
                 <View style={{ marginTop: tableTop as any, borderTopWidth: 1, borderTopColor: colors.tableLineStrong }}>
-                  {shown.map((c, i) => (
+                  {shown.map((c, i) => c.collection === 'accessories' ? (
+                    <View
+                      key={`${c.role}/${c.collection}/${c.slug}`}
+                      style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 22, paddingVertical: 18, borderBottomWidth: i === shown.length - 1 ? 0 : 1, borderBottomColor: colors.tableLine } as any}
+                    >
+                      <Text style={{ fontFamily: fonts.body, fontSize: smallSize, color: colors.ink, flexShrink: 1 } as any}>{componentTitle(c)}</Text>
+                      {c.row?.price != null ? <Text style={{ fontFamily: fonts.body, fontSize: smallSize, fontWeight: '600', fontVariant: ['tabular-nums'], color: colors.tableInk } as any}>{money(Number(c.row.price) * c.qty)}</Text> : null}
+                    </View>
+                  ) : (
                     <SysRow
                       key={`${c.role}/${c.collection}/${c.slug}`}
                       media={<SafeMedia
@@ -655,6 +667,9 @@ export default function PackageDetailScreen() {
                     />
                   ))}
                 </View>
+                {adaptersOf(curDsp).length ? (
+                  <Text style={{ fontFamily: fonts.body, fontSize: smallSize, color: colors.ink, marginTop: 14 } as any}>Supports bit-perfect streaming from Samsung phones.</Text>
+                ) : null}
 
                 {/* Installation standard */}
                 {install.length > 0 ? (
@@ -696,16 +711,13 @@ export default function PackageDetailScreen() {
                         Playing music through this car’s factory head unit takes a Helix processor, which this system doesn’t come with.
                       </Text>
                     ) : null}
-                    {huKind === 'phone' && curDsp?.slug.startsWith('helix-') ? (
+                    {huKind === 'phone' && adaptersOf(curDsp).length > 1 ? (
                       <FilterChipGroup
-                        label="Phone adapter (USB to the Helix's optical input)"
-                        value={adapter}
-                        options={PHONE_ADAPTERS.filter((a) => accPrices[a])}
+                        label="USB adapter for your phone"
+                        value={adapterFor(curDsp) ?? ''}
+                        options={adaptersOf(curDsp)}
                         onChange={(a) => { setAdapter(a); router.setParams({ ad: a } as any) }}
-                        renderOption={(a) => {
-                          const p = accPrices[a]
-                          return p ? `${p.name}${a.includes('charging') ? ' (charges the phone)' : ' (no charging)'} · +${money(p.price)}` : a
-                        }}
+                        renderOption={(a) => `${/charging/i.test(accPrices[a].name) ? 'Charges the phone' : 'No charging'} · +${money(accPrices[a].price)}`}
                       />
                     ) : null}
                     {dspChoices.length ? (
@@ -723,13 +735,13 @@ export default function PackageDetailScreen() {
                         }}
                       />
                     ) : null}
-                    {curDsp?.slug.startsWith('helix-') && directorStep != null ? (
+                    {curDsp?.remote && curDsp.upgrade_remote && remoteStep(curDsp) != null ? (
                       <FilterChipGroup
-                        label="Helix remote"
-                        value={director ? 'director' : 'conductor'}
-                        options={['conductor', 'director']}
-                        onChange={(x) => { setDirector(x === 'director'); router.setParams({ rm: x } as any) }}
-                        renderOption={(x) => (x === 'director' ? `Director touchscreen · +${money(directorStep)}` : 'Conductor · Included')}
+                        label="Remote"
+                        value={upgradeRemote ? curDsp.upgrade_remote : curDsp.remote}
+                        options={[curDsp.remote, curDsp.upgrade_remote]}
+                        onChange={(x) => { const up = x === curDsp.upgrade_remote; setUpgradeRemote(up); router.setParams({ rm: up ? 'upgrade' : 'included' } as any) }}
+                        renderOption={(x) => `${accPrices[x].name} · ${x === curDsp.remote ? 'Included' : `+${money(remoteStep(curDsp) ?? 0)}`}`}
                       />
                     ) : null}
                   </View>
