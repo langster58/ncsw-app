@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react'
+import React, { useMemo, useState } from 'react'
 import { ActivityIndicator, Platform, Pressable, ScrollView, Text, View } from 'react-native'
 import Head from 'expo-router/head'
 import { Link, useLocalSearchParams } from 'expo-router'
@@ -111,21 +111,25 @@ export default function VehicleScreen() {
 
 /** One trim, the whole line a link. */
 function TrimRow({ trim, detail, picked, href }: { trim: string; detail: string; picked: boolean; href: string }) {
+  const [hovered, setHovered] = useState(false)
+  // The look sits on the View inside: a style function on a Pressable is lost under Link asChild.
   return (
     <Link href={href as any} asChild>
-      <Pressable
-        style={({ hovered }: any) => ({
-          flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 16,
-          minHeight: 56, paddingVertical: 14, paddingHorizontal: 12,
-          borderBottomWidth: 1, borderBottomColor: colors.tableLine,
-          backgroundColor: hovered || picked ? colors.accentSoft : 'transparent',
-        }) as any}
-      >
-        <View style={{ flexShrink: 1, gap: 2 }}>
-          <Text style={{ fontFamily: fonts.display, fontSize: 18, color: colors.ink }}>{trim}</Text>
-          {detail ? <Text style={{ fontFamily: fonts.body, fontSize: 14, lineHeight: 20, color: colors.gray }}>{detail}</Text> : null}
+      <Pressable onHoverIn={() => setHovered(true)} onHoverOut={() => setHovered(false)}>
+        <View
+          style={{
+            flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 16,
+            minHeight: 56, paddingVertical: 14, paddingHorizontal: 12,
+            borderBottomWidth: 1, borderBottomColor: colors.tableLine,
+            backgroundColor: hovered || picked ? colors.accentSoft : 'transparent',
+          }}
+        >
+          <View style={{ flexShrink: 1, gap: 2 }}>
+            <Text style={{ fontFamily: fonts.display, fontSize: 18, color: colors.ink }}>{trim}</Text>
+            {detail ? <Text style={{ fontFamily: fonts.body, fontSize: 14, lineHeight: 20, color: colors.gray }}>{detail}</Text> : null}
+          </View>
+          <Text aria-hidden style={{ fontFamily: fonts.body, fontSize: 18, color: colors.accent }}>→</Text>
         </View>
-        <Text aria-hidden style={{ fontFamily: fonts.body, fontSize: 18, color: colors.accent }}>→</Text>
       </Pressable>
     </Link>
   )
