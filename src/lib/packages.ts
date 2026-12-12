@@ -1552,7 +1552,13 @@ export function factoryOverview(fit: SystemFit | null, carplayBoxes: string | nu
   const radio = slugs.some((s) => /radio|head-unit/.test(s))
   const box = slugs.some((s) => !/radio|head-unit/.test(s))
   const radioLine = 'An Android radio made for your car can also replace the factory radio, with CarPlay built in, and it sends a clean signal to our processor.'
-  const sys = fit?.name ? `Your ${fit.name} system` : 'Your factory system'
+  const sys = fit?.name && !/^base\b/i.test(fit.name) ? `Your ${fit.name} system` : 'Your factory system'
+  // Hyundai, Kia and Genesis amplified systems (Brett, 2026-11-05): the radio's digital
+  // feed is fixed level, so the factory amplifier stays for speech and music is the phone.
+  if (g === 'clean' && fit?.tap_point === 'digital-at-amp') return [
+    `${sys} stays in place, and we connect to its amplifier for radio, calls, navigation and chimes. Your factory volume knob keeps working for all of those.`,
+    'Music plays from your phone straight into our processor, so it skips the factory amplifier’s sound shaping. With a Helix processor, the switch between your phone and the factory system is automatic. With our other processors, you pick the source on the remote knob.',
+  ]
   if (g === 'clean') return [
     `${sys} sends a clean, full-range signal, and we connect our system there. Your radio, screen, steering-wheel buttons, volume knob and chimes all work as they do today, and every processor we offer works with it.`,
   ]
@@ -1751,6 +1757,8 @@ export type SystemFit = {
   signal_state?: string | null
   // usable / fixable / not-fixable: can the factory path be made right, and by what
   factory_path?: string | null
+  // Where we connect: speaker-wires / amp-input / digital-at-amp / ...
+  tap_point?: string | null
   // The overview group of this car with this factory system (vehicle_audio_options.factory_group,
   // 2026-12-11): clean / replace_radio / helix_fixed / volume_dependent / depends_on_version.
   group?: string | null
@@ -1760,10 +1768,10 @@ export type SystemFit = {
 
 // `dsp` / `helix_dsp` (the old per-tier DSP assignment) were removed from
 // factory_audio_systems on 2026-11-26; the DSP is now part of each variant.
-const FIT_FIELDS = ['id', 'has_subwoofer', 'signal_state', 'factory_path']
-type FitRow = { id?: string; has_subwoofer?: boolean | null; dsp?: string | null; helix_dsp?: string | null; signal_state?: string | null; factory_path?: string | null }
+const FIT_FIELDS = ['id', 'has_subwoofer', 'signal_state', 'factory_path', 'tap_point']
+type FitRow = { id?: string; has_subwoofer?: boolean | null; dsp?: string | null; helix_dsp?: string | null; signal_state?: string | null; factory_path?: string | null; tap_point?: string | null }
 const toFit = (r: FitRow | null | undefined): SystemFit | null =>
-  r ? { id: r.id ?? null, has_sub: r.has_subwoofer ?? null, dsp: r.dsp ?? null, helix_dsp: r.helix_dsp ?? null, signal_state: r.signal_state ?? null, factory_path: r.factory_path ?? null } : null
+  r ? { id: r.id ?? null, has_sub: r.has_subwoofer ?? null, dsp: r.dsp ?? null, helix_dsp: r.helix_dsp ?? null, signal_state: r.signal_state ?? null, factory_path: r.factory_path ?? null, tap_point: r.tap_point ?? null } : null
 
 /** The DSP a build takes once the car's factory system is known. Value keeps
  * the $69 budget DSP (four inputs) unless the system has a factory sub, which
