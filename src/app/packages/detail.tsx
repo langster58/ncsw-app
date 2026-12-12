@@ -53,6 +53,7 @@ import {
   fetchVehicleById,
   fetchAudioOptions,
   factoryOverview,
+  headUnitNote,
   fetchPackagesForVehicle,
   type InstallationRow,
   type PackageDetail,
@@ -374,6 +375,7 @@ export default function PackageDetailScreen() {
   // ---- head unit and DSP ---------------------------------------------------
   const huOpt = huOpts.find((o) => o.slug === hu) ?? huOpts[0] ?? null
   const huKind = huOpt?.kind ?? 'factory'
+  const huNote = headUnitNote(huOpt, sysFit)
   const fullRange = factoryFullRange(vehicle, sysFit)
   const dspRow = (slug: string | null | undefined) => dspRows.find((d) => d.slug === slug)
   const curDsp = dspRow(pkg?.dsp_id)
@@ -470,8 +472,8 @@ export default function PackageDetailScreen() {
     cells.push({
       label: 'Head unit',
       value: 'Factory, retained',
-      sub: vehicle.dash_kit === 'Yes' ? 'aftermarket radio fits with a dash kit'
-        : vehicle.dash_kit === 'Some versions' ? 'aftermarket radio fits some versions'
+      sub: vehicle.dash_kit === 'Yes' ? 'aftermarket head unit fits with a dash kit'
+        : vehicle.dash_kit === 'Some versions' ? 'aftermarket head unit fits some versions'
         : undefined,
     })
     if (vehicle.alternator) {
@@ -664,6 +666,9 @@ export default function PackageDetailScreen() {
                         return o ? `${o.title} · ${o.price > 0 ? `+${money(o.price)}` : 'Included'}` : s
                       }}
                     />
+                    {huNote ? (
+                      <Text style={{ fontFamily: fonts.body, fontSize: smallSize as any, color: colors.ink, maxWidth: 720, marginBottom: 18 } as any}>{huNote}</Text>
+                    ) : null}
                     {huKind === 'phone' && curDsp?.slug.startsWith('helix-') ? (
                       <FilterChipGroup
                         label="Phone adapter (USB to the Helix's optical input)"
@@ -679,7 +684,7 @@ export default function PackageDetailScreen() {
                     {dspChoices.length ? (
                       <FilterChipGroup
                         label={huKind === 'factory' || huKind === 'carplay' || huKind === 'streaming'
-                          ? fullRange === false || (sysFit?.has_sub && fullRange !== true) ? "DSP (no full-range pair from this car's factory radio: a Helix corrects the signal, or a DSP with 8 inputs sums the factory feeds)" : 'DSP'
+                          ? fullRange === false || (sysFit?.has_sub && fullRange !== true) ? "DSP (no full-range pair from this car's factory head unit: a Helix corrects the signal, or a DSP with 8 inputs sums the factory feeds)" : 'DSP'
                           : huKind === 'phone' ? 'DSP (with a phone input)' : 'DSP'}
                         value={dspOk ? sku : ''}
                         options={dspChoices.map((c) => c.sku)}

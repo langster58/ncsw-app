@@ -300,8 +300,8 @@ const SYSTEM_PARTS: [part: string, text: string][] = [
   ['Amplifiers', 'Each one sized to the speakers it drives.'],
   ['Processor', 'The piece that makes calibration possible.'],
   [
-    'Radio',
-    'Keep the factory radio or replace it. Either way, steering-wheel controls, calls, cameras and chimes keep working.',
+    'Head unit',
+    'Keep the factory head unit or replace it. Either way, steering-wheel controls, calls, cameras and chimes keep working.',
   ],
   [
     'Installation',
@@ -376,7 +376,7 @@ export const QUESTIONS: [q: string, a: string][] = [
     "Will it affect my car's warranty?",
     "Under US law, adding an aftermarket system doesn't void your car's warranty by itself. The manufacturer would have to show that the installation caused the problem.",
   ],
-  ['Can I keep my factory radio?', 'Yes, or we can replace it. Either way, everything tied to it keeps working.'],
+  ['Can I keep my factory head unit?', 'Yes, or we can replace it. Either way, everything tied to it keeps working.'],
   ['Will my phone still work?', 'Yes. Calls, voice commands and music come through the new system.'],
   ['Can I buy parts without installation?', "Yes. Call or text us with what you're looking for."],
 ]

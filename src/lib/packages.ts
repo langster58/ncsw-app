@@ -1481,7 +1481,7 @@ type HeadUnitRow = { slug: string; name: string | null; kind: string | null; rad
  * made for its factory screen works (vehicles.carplay_boxes). */
 export async function fetchHeadUnitOptions(v: Vehicle | null, sku?: number | string | null): Promise<HeadUnitOption[]> {
   const out: HeadUnitOption[] = [
-    { slug: 'factory', kind: 'factory', title: 'Keep the factory radio', price: 0 },
+    { slug: 'factory', kind: 'factory', title: 'Keep the factory head unit', price: 0 },
     { slug: 'phone', kind: 'phone', title: 'Use your phone, straight into the DSP', price: 0 },
   ]
   if (!v) return out
@@ -1529,7 +1529,7 @@ export async function fetchHeadUnitOptions(v: Vehicle | null, sku?: number | str
   for (const o of ['double-din', 'single-din'].filter((x) => openings.includes(x))) {
     for (const s of radioSlugs) {
       const r = rows.find((x) => x.slug === s)
-      if (r?.kind === 'radio' && r.radio_opening === o && r.price != null) out.push({ slug: s, kind: 'radio', title: `New radio: ${r.name ?? s} (with dash kit)`, price: Number(r.price) + kit })
+      if (r?.kind === 'radio' && r.radio_opening === o && r.price != null) out.push({ slug: s, kind: 'radio', title: `New head unit: ${r.name ?? s} (with dash kit)`, price: Number(r.price) + kit })
     }
   }
   return out
@@ -1540,47 +1540,43 @@ export async function fetchHeadUnitOptions(v: Vehicle | null, sku?: number | str
  * 'fixable' = only a Helix, whose input stage corrects the factory signal.
  * 'not-fixable' is not decided yet and keeps the older signal_state reading.
  * Null = not known. */
-/** The overview of a car's factory audio and what our systems do with it
- * (Brett, 2026-12-11): one of five cases from vehicle_audio_options.factory_group.
- * A CarPlay box counts where the car has one on file that keeps the factory screen;
- * the Mazda Connect kit runs CarPlay inside the factory radio, so it does not. */
+/** "Your factory audio" (Brett, 2026-12-12): only what this car has and what that means
+ * for adding a system. Ways to listen are explained at the head unit choice
+ * (headUnitNote). Copy says "factory head unit", never "radio". */
 export function factoryOverview(fit: SystemFit | null, carplayBoxes: string | null | undefined): string[] | null {
   const g = fit?.group
   if (!g) return null
-  const slugs = (carplayBoxes ?? '').split(',').map((s) => s.trim()).filter((s) => s && !s.includes('mazda-carplay-usb-hub'))
-  // An Android radio made for the car replaces the factory radio; a box keeps it and its screen.
-  const radio = slugs.some((s) => /radio|head-unit/.test(s))
-  const box = slugs.some((s) => !/radio|head-unit/.test(s))
-  const radioLine = 'An Android radio made for your car can also replace the factory radio, with CarPlay built in, and it sends a clean signal to our processor.'
   const sys = fit?.name && !/^base\b/i.test(fit.name) ? `Your ${fit.name} system` : 'Your factory system'
-  // Hyundai, Kia and Genesis amplified systems (Brett, 2026-11-05): the radio's digital
-  // feed is fixed level, so the factory amplifier stays for speech and music is the phone.
-  if (g === 'clean' && fit?.tap_point === 'digital-at-amp') return [
-    `${sys} stays in place, and we connect to its amplifier for radio, calls, navigation and chimes. Your factory volume knob keeps working for all of those.`,
-    'Music plays from your phone straight into our processor, so it skips the factory amplifier’s sound shaping. With a Helix processor, the switch between your phone and the factory system is automatic. With our other processors, you pick the source on the remote knob.',
-  ]
-  if (g === 'clean') return [
-    `${sys} sends a clean, full-range signal, and we connect our system there. Your radio, screen, steering-wheel buttons, volume knob and chimes all work as they do today, and every processor we offer works with it.`,
-  ]
-  if (g === 'replace_radio') return [
-    'Your factory radio shapes the sound for the stock speakers. For example, it cuts bass as the volume goes up. That’s fine for chimes and calls, but it isn’t a clean source for a real system.',
-    'A standard dash kit fits your car, so the simple answer is a new radio, and our systems offer that option. Or keep the factory radio and play music from your phone straight into the processor.',
-  ]
-  if (g === 'helix_fixed') return [
-    'No standard radio fits your dash, and the factory system splits and equalizes the sound for its own speakers. Those changes are fixed, so the Helix processor measures them and undoes them. You keep every factory control, including the volume knob.',
-    box ? 'A CarPlay box for your car adds Apple CarPlay and Android Auto to your factory screen, and its music goes into our processor clean.'
-      : 'Music from your phone can also go straight into the processor.',
-    ...(radio ? [radioLine] : []),
-  ]
-  if (g === 'volume_dependent') return [
-    'No standard radio fits your dash, and your factory radio changes the sound as the volume changes, so no processor can undo it at every volume.',
-    'You have two ways to use our system. Keep the factory radio for driving and calls, and play music from your phone straight into the processor. Or add the Helix: set the factory volume to the one number we tune at, and use the Helix remote for volume.',
-    ...(box ? ['A CarPlay box puts your phone on the factory screen and sends its music to the processor clean.'] : []),
-    ...(radio ? [radioLine] : []),
-  ]
-  if (g === 'depends_on_version') return [
-    'Whether your factory radio can be replaced depends on which screen your car came with. Tell us which one you have, and we’ll show what our systems do with it.',
-  ]
+  const out: string[] = []
+  if (fit?.tap_point === 'digital-at-amp') out.push(`${sys} has its own amplifier. The factory head unit sends it music at one fixed level, and the amplifier sets the volume and shapes the sound for the factory speakers. That shaping isn’t made for new speakers, so a new system needs a cleaner source for music.`)
+  else if (fit?.factory_path === 'usable') out.push(`${sys} gives us a clean, full-range signal, so a new system can connect to it directly.`)
+  else if (fit?.factory_path === 'fixable') out.push(`${sys} shapes the sound for its own speakers before the signal reaches us. That shaping is the same at every volume, so a Helix processor can measure it and undo it.`)
+  else if (fit?.factory_path === 'not-fixable') out.push('Your factory head unit changes the sound as you change the volume, to suit the factory speakers. A new system playing from it would get those same changes.')
+  if (g === 'replace_radio') out.push('An aftermarket head unit fits this car with a dash kit.')
+  if (g === 'depends_on_version') out.push('Whether an aftermarket head unit fits depends on which factory screen your car has.')
+  if (g === 'helix_fixed' || g === 'volume_dependent') out.push(hasMadeForCarHeadUnit(carplayBoxes)
+    ? 'We know of no standard dash kit for this car, but there is an Android head unit made for it, with CarPlay built in.'
+    : 'We know of no standard dash kit for putting an aftermarket head unit in this car.')
+  return out
+}
+
+/** vehicles.carplay_boxes holds both boxes that keep the factory screen and Android
+ * head units made for the car, which replace it. */
+const hasMadeForCarHeadUnit = (carplayBoxes: string | null | undefined) =>
+  (carplayBoxes ?? '').split(',').some((x) => /radio|head-unit/.test(x))
+
+/** What choosing a head unit option means for listening, in this car. */
+export function headUnitNote(opt: HeadUnitOption | null, fit: SystemFit | null): string | null {
+  if (!opt) return null
+  if (opt.kind === 'phone') return 'Your phone connects straight to our processor for music, so the music never passes through the factory head unit. The factory head unit stays for everything else. Its volume knob doesn’t control the music from your phone.'
+  if (opt.kind === 'radio' || /radio|head-unit/.test(opt.slug)) return 'This replaces the factory head unit and sends our processor a clean signal.'
+  if (opt.kind === 'streaming') return 'The box plugs into your factory CarPlay connection. Its sound comes through the factory head unit.'
+  if (opt.slug.includes('mazda-carplay-usb-hub')) return 'This adds CarPlay to the factory head unit. Its sound comes through the factory head unit.'
+  if (opt.kind === 'carplay') return 'The box puts Apple CarPlay and Android Auto on your factory screen. Its music goes to our processor without passing through the factory head unit.'
+  if (fit?.tap_point === 'digital-at-amp') return 'We connect at the factory amplifier, so your volume knob controls the new system. The factory sound shaping comes along with it, so for music we recommend playing from your phone instead.'
+  if (fit?.factory_path === 'usable') return 'Music, calls and chimes all come from the factory head unit, and its volume knob controls the new system.'
+  if (fit?.factory_path === 'fixable') return 'Music, calls and chimes all come from the factory head unit, and its volume knob controls the new system. The Helix processor undoes the factory sound shaping.'
+  if (fit?.factory_path === 'not-fixable') return 'This works best with a Helix processor: the factory head unit stays at the one volume we tune it at, and you change the volume with the Helix remote.'
   return null
 }
 

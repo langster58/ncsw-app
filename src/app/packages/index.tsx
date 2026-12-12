@@ -490,7 +490,7 @@ export default function PackagesScreen() {
                         {o.label}
                       </Text>
                       <Text style={{ fontFamily: fonts.body, fontSize: 15, lineHeight: 23, color: colors.gray }}>
-                        {o.picker_help ?? 'Look for the system name on the speaker grilles, and on the face of the radio. If there is no name anywhere, the car has the standard system.'}
+                        {o.picker_help ?? 'Look for the system name on the speaker grilles, and on the face of the head unit. If there is no name anywhere, the car has the standard system.'}
                       </Text>
                     </View>
                   ))}
