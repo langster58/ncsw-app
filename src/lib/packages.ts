@@ -1248,20 +1248,18 @@ const fitsVehicle = (f: EnclosureFit, v: SeatFacts) =>
   f.make === v.make && f.model === v.model && (f.series == null || f.series === v.series) && f.body_type === v.body_type &&
   v.year != null && v.year >= f.year_from && v.year <= f.year_to
 
-/** Two 18s need a big enough car in four places (Brett, 2026-11-29); anything smaller
- * goes in all of them. A car whose cargo size is not on record is not ruled out. */
-function pairOf18sFits(place: string, v: SeatFacts, size: number, count: number, needFt3: number | null): boolean {
-  if (size < 18 || count < 2) return true
-  const frame = size + 0.8
-  const width = Number(v.boot_width_in) || null
-  if (place === 'stealth' || place === 'true-ib-manifold') return width == null || width >= count * frame
-  if (place === 'sealed-pass-through' || place === 'sealed-rear-deck') {
-    const dims = [v.boot_width_in, v.boot_height_in, v.boot_depth_in].map((d) => Number(d) || 0).sort((a, b) => b - a)
-    if (!dims[2]) return true
-    const ft3 = ((dims[0] - 1.5) * (dims[1] - 1.5) * (dims[2] - 1.5)) / 1728
-    return dims[0] >= count * frame && dims[1] >= frame && dims[2] >= 13 && (needFt3 == null || ft3 >= needFt3)
-  }
-  return true
+/** Body types whose trunk does not take two 18s side by side. */
+const NO_PAIR_OF_18S = ['coupe', 'two-seat coupe', 'two-seat hatchback', 'small hatchback', 'convertible', 'two-seat convertible']
+/** Full-size coupes that do take them. */
+const PAIR_OF_18S_COUPES = ['Dodge Challenger', 'Dodge Charger']
+
+/** Does the car take this many subs of this size side by side? Decided by body type
+ * for two 18s, not by trunk width: no reliable trunk widths exist (Brett, 2026-12-13).
+ * Trucks have their own checks. */
+function pairOf18sFits(v: SeatFacts, size: number, count: number): boolean {
+  if (size < 18 || count < 2 || v.vehicle_category === 'truck' || !v.body_type) return true
+  if (v.body_type === 'coupe' && PAIR_OF_18S_COUPES.includes(`${v.make} ${v.model}`)) return true
+  return !NO_PAIR_OF_18S.includes(v.body_type)
 }
 
 function installOptions(cat: VariantCatalog, v: VariantRow, vehicle: SeatFacts | null): InstallOption[] {
@@ -1279,7 +1277,7 @@ function installOptions(cat: VariantCatalog, v: VariantRow, vehicle: SeatFacts |
   const out: InstallOption[] = []
   const depthIn = subRow?.mounting_depth_in == null ? null : Number(subRow.mounting_depth_in)
   for (const slug of bassPlaces(cat, v, vehicle, Number(size), count, depthIn)) {
-    if (vehicle && !pairOf18sFits(slug, vehicle, Number(size), count, needFt3)) continue
+    if (vehicle && !pairOf18sFits(vehicle, Number(size), count)) continue
     let lift = 0
     // under the seat the lift belongs to the box (Brett, 2026-12-06), so fit and lift are checked per box below
     const underseat = (slug === 'underseat' || slug === 'underseat-ported') && !!vehicle
