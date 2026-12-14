@@ -444,7 +444,9 @@ export default function PackageDetailScreen() {
       : c.price + (['door', 'front_sub', 'sub'] as const).reduce((a, j) => a + (j === 'sub' && c.wholeCarAmps?.includes(amps.door) ? 0 : c.ampExtras?.[j]?.[matchAmp(Object.keys(c.ampExtras[j] ?? {}), amps[j]) ?? ''] ?? 0), 0) + tweeterN + remoteExtra(dspRow(dspSlug)) + (huOpt?.price ?? 0) + phoneLinesFor(dspRow(dspSlug)).reduce((a, l) => a + l.value, 0) + (sameBass ? pickedInstallExtra : 0)
 
   // ---- generated copy (package grain + vehicle grain) -----------------------
-  const sub = components.find((c) => c.collection === 'subwoofers')
+  // the box describes the main sub stage; front subs are their own line and come first in the list
+  const sub = components.find((c) => c.collection === 'subwoofers' && c.role !== 'Front subs')
+  const frontSub = components.find((c) => c.collection === 'subwoofers' && c.role === 'Front subs')
   const fstage = components.find((c) => c.role === 'Front stage')
   const dsp = components.find((c) => c.collection === 'dsp_processors')
   const alignmentLabel = pkg?.bass_alignment ? ALIGNMENT_LABEL[pkg.bass_alignment] ?? pkg.bass_alignment : ''
@@ -452,6 +454,7 @@ export default function PackageDetailScreen() {
   const p1 = pkg
     ? `The ${title} is a complete, engineered ${pkg.topology ?? ''} system${vehicleName ? ` for the ${vehicleName}` : ''}: ` +
       `${sub ? componentTitle(sub) + (sub.qty > 1 ? ` ×${sub.qty}` : '') : 'the sub stage'} ${pkg.bass_alignment === 'sealed' ? 'in a sealed box' : pkg.bass_alignment === 'ported' ? 'in a ported box' : 'mounted with no box (infinite baffle)'}, ` +
+      `${frontSub ? `${componentTitle(frontSub)}${frontSub.qty > 1 ? ` ×${frontSub.qty}` : ''} front sub${frontSub.qty > 1 ? 's' : ''}, ` : ''}` +
       `${fstage ? `the ${componentTitle(fstage)} front stage` : pkg.set_collection === 'factory' ? 'the factory front speakers, kept and high-passed above a front sub' : 'a matched front stage'}, amplification sized to both, ` +
       `and ${dsp ? `the ${componentTitle(dsp)}` : 'DSP'} tuned in the car.`
     : ''
