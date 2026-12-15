@@ -1306,6 +1306,8 @@ function installOptions(cat: VariantCatalog, v: VariantRow, vehicle: SeatFacts |
     for (const e of cat.enclosures) {
       if (e.fit !== 'measured' || e.place !== slug || !enclosureTakes(e, alignment, sub.part_slug, Number(size), count, needFt3)) continue
       if (vehicle?.body_type && !(e.body_types ?? []).includes(vehicle.body_type)) continue
+      // a ready-made box takes only a sub no deeper than it holds (under the seat this is checked below)
+      if (!underseat && e.max_depth_in != null && depthIn != null && depthIn > Number(e.max_depth_in)) continue
       let boxLift = lift
       if (underseat && vehicle) {
         // the box's own lift if it has one, else the vehicle's; a box that fits without lifting the seat needs no lift (Brett, 2026-11-29)
