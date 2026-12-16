@@ -638,7 +638,7 @@ export async function fetchPackagesForVehicle(
   // A budget version puts the tweeters in a factory location, never on posts, so a
   // car needs one; the dash wideband's tweeter goes in its own dash spot (Brett, 2026-11-29).
   const tweeterOk = (v: VariantRow) =>
-    v.tweeter_mount !== 'factory' || v.front_stage === 'wideband-dash' || !!vehicle.factory_tweeter
+    v.tweeter_mount !== 'factory' || v.front_stage === 'wideband-dash' || hasFactoryTweeter(vehicle.factory_tweeter)
   // Layer 1: the packages built for this body type, less the ones this car's doors,
   // dash, tweeter locations or bass space cannot take.
   const builtFor = (v: VariantRow) => !!vehicle.body_type && (v.body_types ?? []).includes(vehicle.body_type)
@@ -1750,13 +1750,20 @@ const hasSpot = (v: string | null | undefined) => v != null && v !== '' && v.toL
  * used are a sail panel or a dash location firing into the windshield (an
  * A-pillar location would mean flush mounting far off axis, so those cars get
  * the post). Custom A-pillars are offered at their own price. */
+/** factory_tweeter holds the factory tweeter's location (sail, dash, a-pillar,
+ * door), 'yes' when the location is not on file, or 'none' when the factory
+ * system has no tweeter. Null = not known yet. */
+export function hasFactoryTweeter(v: string | null | undefined): boolean {
+  return !!v && v !== 'none'
+}
+
 export async function fetchTweeterOptions(
   vehicle: Pick<Vehicle, 'sail' | 'dash' | 'factory_tweeter'> | null,
   mount: string | null = null,
 ): Promise<TweeterOption[]> {
   // the budget install: the factory location and nothing else
   if (mount === 'factory') {
-    const where: Record<string, string> = { sail: 'Sail panel', dash: 'Dash', 'a-pillar': 'A-pillar' }
+    const where: Record<string, string> = { sail: 'Sail panel', dash: 'Dash', 'a-pillar': 'A-pillar', door: 'Door' }
     const spot = where[vehicle?.factory_tweeter ?? '']
     return [{ slug: 'factory-location', title: spot ? `${spot} (factory location)` : 'Factory location', price: 0, included: true }]
   }
