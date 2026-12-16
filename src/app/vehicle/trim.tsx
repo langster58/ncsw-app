@@ -58,7 +58,7 @@ const outerStyle: any = IS_WEB
   : { flex: 1, flexDirection: 'column' }
 
 const ALIGNMENT_LABEL: Record<string, string> = {
-  sealed: 'sealed box', ported: 'ported box', trunk_ib: 'no box', true_ib: 'no box',
+  sealed: 'sealed box', ported: 'ported box', trunk_ib: 'infinite baffle', true_ib: 'infinite baffle',
 }
 
 // A small square photo of one part on a system card: its own photo, else a

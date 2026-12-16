@@ -47,7 +47,7 @@ export const BUILDS: Build[] = [
     slug: 'golf-alltrack-2018',
     car: '2018 Volkswagen Golf Alltrack',
     status: 'In progress',
-    summary: 'Two 18-inch subwoofers built into the cargo floor, with no box (infinite baffle).',
+    summary: 'Two 18-inch subwoofers built into the cargo floor in infinite baffle, with the cargo area as the enclosure.',
     photo: '/images/build-golf-alltrack-1200.jpg',
     parts: [
       ['Subwoofers', 'Two Dayton Audio Ultimax 18, infinite baffle in the cargo floor.'],

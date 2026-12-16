@@ -96,7 +96,7 @@ const outerStyle: any = IS_WEB
   : { flex: 1, flexDirection: 'column' }
 
 const ALIGNMENT_LABEL: Record<string, string> = {
-  sealed: 'sealed box', ported: 'ported box', trunk_ib: 'no box (infinite baffle)', true_ib: 'no box (infinite baffle)',
+  sealed: 'sealed box', ported: 'ported box', trunk_ib: 'infinite baffle', true_ib: 'infinite baffle',
 }
 
 function money(v: number | string | null | undefined): string {
@@ -341,6 +341,8 @@ export default function PackageDetailScreen() {
 
   const vehicleName = vehicle ? formatVehicleName(vehicle) : ''
   const title = pkg?.display_name ?? sku
+  // the space an infinite baffle sub stage uses as its enclosure (Brett 2026-12-16: never 'no box')
+  const ibSpace = /cab|pickup|truck/i.test(String(vehicle?.body_style ?? '')) ? 'cab' : /sedan|coupe|convertible/i.test(String(vehicle?.body_style ?? '')) || !vehicle?.body_style ? 'trunk' : 'cargo area'
 
   // ---- amps ----------------------------------------------------------------
   const ampPicks = (pkg?.amp_choices ?? []).map((c) => ({ ...c, picked: c.options.find((o) => o.slug === matchAmp(c.options.map((x) => x.slug), amps[c.job])) ?? c.options[0] }))
@@ -455,7 +457,7 @@ export default function PackageDetailScreen() {
 
   const p1 = pkg
     ? `A complete, engineered ${pkg.topology ?? ''} system${vehicleName ? ` for the ${vehicleName}` : ''}: ` +
-      `${sub ? componentTitle(sub) + (sub.qty > 1 ? ` ×${sub.qty}` : '') : 'the sub stage'} ${pkg.bass_alignment === 'sealed' ? 'in a sealed box' : pkg.bass_alignment === 'ported' ? 'in a ported box' : 'mounted with no box (infinite baffle)'}, ` +
+      `${sub ? componentTitle(sub) + (sub.qty > 1 ? ` ×${sub.qty}` : '') : 'the sub stage'} ${pkg.bass_alignment === 'sealed' ? 'in a sealed box' : pkg.bass_alignment === 'ported' ? 'in a ported box' : `in infinite baffle, with the ${ibSpace} as the enclosure`}, ` +
       `${frontSub ? `${componentTitle(frontSub)}${frontSub.qty > 1 ? ` ×${frontSub.qty}` : ''} front sub${frontSub.qty > 1 ? 's' : ''}, ` : ''}` +
       `${fstage ? `the ${componentTitle(fstage)} front stage` : pkg.set_collection === 'factory' ? 'the factory front speakers, kept and high-passed above a front sub' : 'a matched front stage'}, amplification sized to both, ` +
       `and ${dsp ? `the ${componentTitle(dsp)}` : 'DSP'} tuned in the car.`
@@ -465,8 +467,8 @@ export default function PackageDetailScreen() {
   const bassCulture = pkg?.system === 11 || pkg?.system === 12
   const pBass = !bassCulture ? '' : 'In this bass culture system the subs are tuned to run about 30 dB over the music below 40 Hz, held flat down to 20 Hz, so the bass is felt as much as heard while the front speakers carry the vocals. ' + (
     pkg?.bass_alignment === 'ported'
-      ? 'The ported box, tuned at 23 Hz, gives the most output of any bass culture choice, about 5 dB beyond what 8 in front doors need at full volume. The trade is timing: the port keeps sounding after the cones stop, so the lowest bass arrives about 14 to 22 ms late, two to three times the delay of the no-box choices.'
-      : 'With no box, the two 18s start and stop quickly: about 5 to 9 ms of delay in the lowest octave, against 14 to 22 ms for the ported choice, and they roll off at the same rate the cabin adds bass back. The trade is output: with 8 in front doors, these subs reach their limit 2 to 4 dB before the doors do, so in this system the subs set full volume.')
+      ? 'The ported box, tuned at 23 Hz, gives the most output of any bass culture choice, about 5 dB beyond what 8 in front doors need at full volume. The trade is timing: the port keeps sounding after the cones stop, so the lowest bass arrives about 14 to 22 ms late, two to three times the delay of the infinite baffle choices.'
+      : `In infinite baffle, with the ${ibSpace} as the enclosure, the two 18s start and stop quickly: about 5 to 9 ms of delay in the lowest octave, against 14 to 22 ms for the ported choice, and they roll off at the same rate the cabin adds bass back. The trade is output: with 8 in front doors, these subs reach their limit 2 to 4 dB before the doors do, so in this system the subs set full volume.`)
 
   // Category list under the heading (Brett 2026-12-16): the approved six categories, each with its line items.
   const catOf = (c: ResolvedComponent): string | null =>
@@ -483,7 +485,7 @@ export default function PackageDetailScreen() {
     if (k) addItem(k, `${c.qty > 1 ? `${c.qty} × ` : ''}${componentTitle(c)}${c.role === 'Front subs' ? ', front' : ''}`)
   }
   if (!catItems.has('Enclosure') && pkg?.bass_alignment) {
-    addItem('Enclosure', pkg.bass_alignment === 'ported' ? 'Ported box' : pkg.bass_alignment === 'sealed' ? 'Sealed box' : 'No box (infinite baffle)')
+    addItem('Enclosure', pkg.bass_alignment === 'ported' ? 'Ported box' : pkg.bass_alignment === 'sealed' ? 'Sealed box' : `Infinite baffle, the ${ibSpace} is the enclosure`)
   }
   if (bassCulture && pkg?.bass_alignment === 'ported') catItems.set('Enclosure', (catItems.get('Enclosure') ?? ['Ported box']).map((x) => `${x}, tuned 23 Hz`))
   // Standard size scale XXS-XXL (Brett 2026-12-16): one physical measure per category, fixed cut-offs
@@ -502,7 +504,8 @@ export default function PackageDetailScreen() {
   const sizeOf: Record<string, string | null> = {
     'Front stage': grade(doorSize, [4.5, 6, 6.8, 7.5, 9, 11]),
     Subwoofers: grade(subAir, [750, 1100, 1600, 2300, 3400, 5000]),
-    Enclosure: pkg?.bass_alignment === 'sealed' || pkg?.bass_alignment === 'ported' ? grade(pkg?.box_ft3 ?? null, [0.9, 1.3, 1.8, 2.5, 4, 6]) : null,
+    // infinite baffle: the vehicle's own space is the enclosure, always over 6 cu ft = XXL (Brett 2026-12-16)
+    Enclosure: pkg?.bass_alignment === 'sealed' || pkg?.bass_alignment === 'ported' ? grade(pkg?.box_ft3 ?? null, [0.9, 1.3, 1.8, 2.5, 4, 6]) : pkg?.bass_alignment ? 'XXL' : null,
     Amplification: grade(ampWatts, [1400, 2000, 2800, 3800, 5000, 6500]),
     Signal: grade(dspOuts, [4, 5, 7, 10, 14, 20]),
   }

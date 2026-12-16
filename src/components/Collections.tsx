@@ -42,7 +42,7 @@ const COLLECTIONS: CollectionCard[] = [
     tag: 'SUV · hatch · wagon',
     img: '/images/pattern-reference.png',
     title: 'Cargo Infinite Baffle',
-    desc: 'The driver mounts to a baffle in the cargo floor and fires through it, using the space behind the seats as a free-air enclosure. No box to build, and the most cone area the vehicle can give.',
+    desc: 'The driver mounts to a baffle in the cargo floor and fires through it, using the space behind the seats as a free-air enclosure. The vehicle itself is the enclosure, which gives the most cone area the vehicle can hold.',
     meta: [
       ['Enclosure', 'Free-air'],
       ['Best for', 'SUV · Hatch'],
