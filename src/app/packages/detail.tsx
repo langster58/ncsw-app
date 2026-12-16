@@ -454,7 +454,7 @@ export default function PackageDetailScreen() {
   const alignmentLabel = pkg?.bass_alignment ? ALIGNMENT_LABEL[pkg.bass_alignment] ?? pkg.bass_alignment : ''
 
   const p1 = pkg
-    ? `The ${title} is a complete, engineered ${pkg.topology ?? ''} system${vehicleName ? ` for the ${vehicleName}` : ''}: ` +
+    ? `A complete, engineered ${pkg.topology ?? ''} system${vehicleName ? ` for the ${vehicleName}` : ''}: ` +
       `${sub ? componentTitle(sub) + (sub.qty > 1 ? ` ×${sub.qty}` : '') : 'the sub stage'} ${pkg.bass_alignment === 'sealed' ? 'in a sealed box' : pkg.bass_alignment === 'ported' ? 'in a ported box' : 'mounted with no box (infinite baffle)'}, ` +
       `${frontSub ? `${componentTitle(frontSub)}${frontSub.qty > 1 ? ` ×${frontSub.qty}` : ''} front sub${frontSub.qty > 1 ? 's' : ''}, ` : ''}` +
       `${fstage ? `the ${componentTitle(fstage)} front stage` : pkg.set_collection === 'factory' ? 'the factory front speakers, kept and high-passed above a front sub' : 'a matched front stage'}, amplification sized to both, ` +
@@ -467,6 +467,27 @@ export default function PackageDetailScreen() {
     pkg?.bass_alignment === 'ported'
       ? 'The ported box, tuned at 23 Hz, gives the most output of any bass culture choice, about 5 dB beyond what 8 in front doors need at full volume. The trade is timing: the port keeps sounding after the cones stop, so the lowest bass arrives about 14 to 22 ms late, two to three times the delay of the no-box choices.'
       : 'With no box, the two 18s start and stop quickly: about 5 to 9 ms of delay in the lowest octave, against 14 to 22 ms for the ported choice, and they roll off at the same rate the cabin adds bass back. The trade is output: with 8 in front doors, these subs reach their limit 2 to 4 dB before the doors do, so in this system the subs set full volume.')
+
+  // Category list under the heading (Brett 2026-12-16): the approved six categories, each with its line items.
+  const catOf = (c: ResolvedComponent): string | null =>
+    c.collection === 'dsp_processors' ? 'Signal'
+      : c.collection === 'subwoofers' ? 'Subwoofers'
+      : c.collection === 'sub_enclosures' ? 'Enclosure'
+      : isAmp(c) ? 'Amplification'
+      : /front|midbass|midrange|tweeter|wideband/i.test(c.role) ? 'Front stage' : null
+  const catItems = new Map<string, string[]>()
+  const addItem = (k: string, v: string) => { const l = catItems.get(k) ?? []; if (!l.includes(v)) l.push(v); catItems.set(k, l) }
+  addItem('Source', huKind === 'factory' || !huOpt ? 'Factory head unit, kept' : huOpt.title)
+  for (const c of withAmps) {
+    const k = catOf(c)
+    if (k) addItem(k, `${c.qty > 1 ? `${c.qty} × ` : ''}${componentTitle(c)}${c.role === 'Front subs' ? ', front' : ''}`)
+  }
+  if (!catItems.has('Enclosure') && pkg?.bass_alignment) {
+    addItem('Enclosure', pkg.bass_alignment === 'ported' ? 'Ported box' : pkg.bass_alignment === 'sealed' ? 'Sealed box' : 'No box (infinite baffle)')
+  }
+  if (bassCulture && pkg?.bass_alignment === 'ported') catItems.set('Enclosure', (catItems.get('Enclosure') ?? ['Ported box']).map((x) => `${x}, tuned 23 Hz`))
+  const catList = ['Source', 'Signal', 'Front stage', 'Subwoofers', 'Enclosure', 'Amplification']
+    .filter((k) => catItems.has(k)).map((k) => ({ label: k, item: (catItems.get(k) ?? []).join(' + ') }))
 
   let p2 = ''
   if (vehicle) {
@@ -614,7 +635,15 @@ export default function PackageDetailScreen() {
               <PdpSection>
                 <Band index="01" label="Overview" action={vehicle ? 'All systems for this car' : 'Find your car'} actionHref={answers ? trimHref(answers) : '/packages'} />
                 <View style={{ marginBottom: gap } as any}>
-                  <Heading level="h2sm">{title}</Heading>
+                  <Heading level="h2sm">{systemName}</Heading>
+                  <View style={{ marginTop: 16, gap: 6 } as any}>
+                    {catList.map((r) => (
+                      <View key={r.label} style={{ flexDirection: 'row', gap: 16, alignItems: 'baseline' } as any}>
+                        <Text style={{ fontFamily: fonts.body, fontSize: metaSize as any, color: colors.gray, width: 130 } as any}>{r.label}</Text>
+                        <Text style={{ fontFamily: fonts.body, fontSize: metaSize as any, color: colors.ink, flex: 1 } as any}>{r.item}</Text>
+                      </View>
+                    ))}
+                  </View>
                 </View>
                 <FullWidthCopyContext.Provider value={true}>
                   <Lead>{p1}</Lead>
