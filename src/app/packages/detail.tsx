@@ -167,9 +167,9 @@ function componentMeta(c: ResolvedComponent): string[] {
   if (c.row?.rms_watts) bits.push(`${c.row.rms_watts} W RMS`)
   if (c.row?.rms_power) bits.push(`${c.row.rms_power} W`)
   if (c.row?.channels) bits.push(`${c.row.channels}-channel`)
-  // 'NA' = the maker publishes no figure; some stored values already carry their unit.
+  // 'Not published' = the maker publishes no figure; some stored values already carry their unit.
   const snr = c.row?.snr == null ? '' : String(c.row.snr).trim()
-  if (snr && snr !== 'NA') bits.push(/db/i.test(snr) ? `${snr} SNR` : `${snr} dB SNR`)
+  if (snr && !/^(not published|na)$/i.test(snr)) bits.push(/db/i.test(snr) ? `${snr} SNR` : `${snr} dB SNR`)
   if (c.collection === 'sub_enclosures' && c.row?.volume_cuft) bits.push(`${c.row.volume_cuft} ft³ net`)
   return bits
 }
