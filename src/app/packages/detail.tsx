@@ -54,6 +54,7 @@ import {
   fetchAudioOptions,
   SYSTEM_COPY,
   answersFor,
+  tweeterAnswer,
   trimHref,
   trimStepName,
   vehicleHref,
@@ -178,7 +179,7 @@ const AMP_PARAM: Record<AmpJob, string> = { door: 'da', front_sub: 'fa', sub: 's
 const AMP_ROLE: Record<AmpJob, string> = { door: 'Front amplification', front_sub: 'Front sub amplification', sub: 'Sub amplification' }
 
 export default function PackageDetailScreen() {
-  const params = useLocalSearchParams<{ sku?: string; vid?: string; sys?: string; hu?: string; ad?: string; rm?: string; seat?: string; da?: string; fa?: string; sa?: string }>()
+  const params = useLocalSearchParams<{ sku?: string; vid?: string; sys?: string; hu?: string; ad?: string; rm?: string; seat?: string; tw?: string; da?: string; fa?: string; sa?: string }>()
   const sku = typeof params.sku === 'string' ? params.sku : ''
   const vid = typeof params.vid === 'string' ? params.vid : ''
   // The car's factory system, when the owner has said which: it decides the DSP.
@@ -186,6 +187,8 @@ export default function PackageDetailScreen() {
   // Whether the rear seat folds, when the owner has said (cars where the fold
   // was an option): it decides the trunk installations.
   const seat = params.seat === 'folds' || params.seat === 'fixed' ? params.seat : ''
+  // Whether the truck has the optional factory tweeters, where that varied within the trim.
+  const twParam = params.tw === 'door' || params.tw === 'none' ? params.tw : ''
 
   const [pkg, setPkg] = useState<PackageDetail | null>(null)
   const [components, setComponents] = useState<ResolvedComponent[]>([])
@@ -219,7 +222,7 @@ export default function PackageDetailScreen() {
   // render rather than set inside the effect, so the previous package's content
   // is never committed under the new URL. The first render deliberately does not
   // fire: it has to match the statically rendered HTML, which has no query string.
-  const reqKey = `${sku}|${vid}|${sys}|${seat}`
+  const reqKey = `${sku}|${vid}|${sys}|${seat}|${twParam}`
   const [seenKey, setSeenKey] = useState(reqKey)
   if (seenKey !== reqKey) {
     setSeenKey(reqKey)
@@ -240,7 +243,8 @@ export default function PackageDetailScreen() {
       .then(async ([found, v0, inst]) => {
         if (!live) return
         setPkg(null); setVehicle(v0)
-        const v = v0 && seat && v0.rear_seat_fold === 'varies' ? { ...v0, rear_seat_fold: seat } : v0
+        const v1 = v0 && seat && v0.rear_seat_fold === 'varies' ? { ...v0, rear_seat_fold: seat } : v0
+        const v = v1 && tweeterAnswer(v1, twParam) ? { ...v1, factory_tweeter: twParam } : v1
         // The address alone decides nothing (Brett, 2026-11-29): the page shows a
         // system and its price only when the packages page would offer it to this
         // car, with the same questions answered.
@@ -258,7 +262,7 @@ export default function PackageDetailScreen() {
           if (!live) return
         }
         const seatOpen = v.vehicle_category === 'trunk' && v.body_style !== 'Convertible' && v.rear_seat_fold === 'varies'
-        if ((audio.length > 1 && !fit) || seatOpen) { setState('question'); return }
+        if ((audio.length > 1 && !fit) || seatOpen || v.factory_tweeter === 'varies') { setState('question'); return }
         const offered = await fetchPackagesForVehicle(v)
         if (!live) return
         if (!offered.some((o) => o.sku === sku && o.price_installed != null)) { setState('notoffered'); return }
@@ -319,7 +323,7 @@ export default function PackageDetailScreen() {
       })
       .catch(() => live && setState('error'))
     return () => { live = false }
-  }, [sku, vid, sys, seat])
+  }, [sku, vid, sys, seat, twParam])
 
   // All fluid values hoisted here — hooks must never sit inside the
   // conditional branches below (loading/ready changes the hook count).
@@ -423,7 +427,7 @@ export default function PackageDetailScreen() {
   const phoneLines = phoneLinesFor(curDsp)
   const huN = (huOpt?.price ?? 0) + phoneLines.reduce((a, l) => a + l.value, 0)
   const goVariant = (next: string, nextHu = hu) =>
-    router.replace(`/packages/detail?sku=${next}${vid ? `&vid=${vid}` : ''}${sys ? `&sys=${sys}` : ''}${seat ? `&seat=${seat}` : ''}&hu=${nextHu}${adapter ? `&ad=${adapter}` : ''}${upgradeRemote ? '&rm=upgrade' : ''}${(['door', 'front_sub', 'sub'] as const).map((j) => (amps[j] ? `&${AMP_PARAM[j]}=${encodeURIComponent(amps[j])}` : '')).join('')}` as any)
+    router.replace(`/packages/detail?sku=${next}${vid ? `&vid=${vid}` : ''}${sys ? `&sys=${sys}` : ''}${seat ? `&seat=${seat}` : ''}${twParam ? `&tw=${twParam}` : ''}&hu=${nextHu}${adapter ? `&ad=${adapter}` : ''}${upgradeRemote ? '&rm=upgrade' : ''}${(['door', 'front_sub', 'sub'] as const).map((j) => (amps[j] ? `&${AMP_PARAM[j]}=${encodeURIComponent(amps[j])}` : '')).join('')}` as any)
   const pickHu = (slug: string) => {
     const kind = sourceKind(huOpts.find((o) => o.slug === slug))
     setHu(slug)
@@ -580,7 +584,7 @@ export default function PackageDetailScreen() {
   }
 
   // ---- breadcrumb: Home / Vehicle / Trim / System ----------------------------
-  const answers = vehicle ? answersFor(vehicle, sys, seat) : null
+  const answers = vehicle ? answersFor(vehicle, sys, seat, twParam) : null
   const trimCrumb = vehicle
     ? trimStepName([vehicleVariant(vehicle), vehicle.powertrain && vehicle.powertrain !== 'ICE' ? powertrainLabel(vehicle.powertrain) : ''].filter(Boolean).join(', '),
       sysFit?.name ? factorySystemName(sysFit.name) : '')

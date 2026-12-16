@@ -289,12 +289,14 @@ export type CarAnswers = {
   sys?: string
   /** 'folds' | 'fixed' */
   seat?: string
+  /** 'door' | 'none': whether the owner's truck has the optional factory tweeters */
+  tw?: string
 }
 
 /** The series answer for the plain model where others carry a series name (F-250 vs F-250 Super Duty). */
 export const PLAIN_SERIES = 'none'
 
-const ANSWER_KEYS = ['year', 'make', 'model', 'trim', 'series', 'body', 'doors', 'cab', 'engine', 'sys', 'seat'] as const
+const ANSWER_KEYS = ['year', 'make', 'model', 'trim', 'series', 'body', 'doors', 'cab', 'engine', 'sys', 'seat', 'tw'] as const
 
 /** Answers read from a page's query string. */
 export function readAnswers(params: Record<string, unknown>): CarAnswers {
@@ -310,11 +312,11 @@ export const vehicleHref = (a: CarAnswers) => carHref('/vehicle', a)
 export const trimHref = (a: CarAnswers) => carHref('/vehicle/trim', a)
 
 /** The answers that lead to one vehicle row. */
-export function answersFor(v: Vehicle, sys?: string, seat?: string): CarAnswers {
+export function answersFor(v: Vehicle, sys?: string, seat?: string, tw?: string): CarAnswers {
   return {
     year: String(v.year), make: v.make, model: v.model,
     trim: displayTrim(v) ?? '', series: v.series ?? PLAIN_SERIES, body: v.body_style ?? '',
-    doors: v.doors != null ? String(v.doors) : '', cab: v.cab_type_name ?? '', engine: engineKey(v), sys, seat,
+    doors: v.doors != null ? String(v.doors) : '', cab: v.cab_type_name ?? '', engine: engineKey(v), sys, seat, tw,
   }
 }
 
@@ -1756,10 +1758,16 @@ const hasSpot = (v: string | null | undefined) => v != null && v !== '' && v.toL
  * A-pillar location would mean flush mounting far off axis, so those cars get
  * the post). Custom A-pillars are offered at their own price. */
 /** factory_tweeter holds the factory tweeter's location (sail, dash, a-pillar,
- * door), 'yes' when the location is not on file, or 'none' when the factory
- * system has no tweeter. Null = not known yet. */
+ * door), 'yes' when the location is not on file, 'none' when the factory
+ * system has no tweeter, or 'varies' when an option within the trim decided it
+ * (the owner answers on the trim page). Null = not known yet. */
 export function hasFactoryTweeter(v: string | null | undefined): boolean {
-  return !!v && v !== 'none'
+  return !!v && v !== 'none' && v !== 'varies'
+}
+
+/** The tweeter answer, read only where the car asks it: 'door' | 'none' | ''. */
+export function tweeterAnswer(v: Pick<Vehicle, 'factory_tweeter'> | null | undefined, tw: unknown): string {
+  return v?.factory_tweeter === 'varies' && (tw === 'door' || tw === 'none') ? tw : ''
 }
 
 export async function fetchTweeterOptions(

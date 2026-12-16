@@ -28,6 +28,7 @@ import {
   narrowVehicleRows,
   powertrainLabel,
   readAnswers,
+  tweeterAnswer,
   seriesOptions,
   trimOptions,
   trimStepName,
@@ -166,16 +167,21 @@ export default function TrimScreen() {
   const needSeat = !!vehicle && vehicle.vehicle_category === 'trunk' && vehicle.body_style !== 'Convertible'
     && vehicle.rear_seat_fold === 'varies'
   const seat = needSeat && (a.seat === 'folds' || a.seat === 'fixed') ? a.seat : ''
+  // ---- factory tweeters --------------------------------------------------------
+  // Where tweeters came with an option inside the trim (GM trucks 1999–2006), only
+  // the owner knows whether theirs has them, and that decides the budget versions.
+  const needTweeter = vehicle?.factory_tweeter === 'varies'
+  const tw = tweeterAnswer(vehicle, a.tw)
   const carForFit = useMemo(
-    () => (vehicle && seat ? { ...vehicle, rear_seat_fold: seat } : vehicle),
-    [vehicle, seat],
+    () => (vehicle ? { ...vehicle, ...(seat ? { rear_seat_fold: seat } : {}), ...(tw ? { factory_tweeter: tw } : {}) } : vehicle),
+    [vehicle, seat, tw],
   )
 
   // ---- the systems that fit --------------------------------------------------
   // The answer is held against the request it belongs to, so a slow reply for a
   // car already moved on from is ignored.
-  const answered = !!vehicle && audioKnown && (!needAudio || !!chosenAudio) && (!needSeat || !!seat)
-  const reqKey = vehicle && answered && !vehicle.substage_not_offered ? [carKey, seat].join('|') : ''
+  const answered = !!vehicle && audioKnown && (!needAudio || !!chosenAudio) && (!needSeat || !!seat) && (!needTweeter || !!tw)
+  const reqKey = vehicle && answered && !vehicle.substage_not_offered ? [carKey, seat, tw].join('|') : ''
   const [result, setResult] = useState<{ key: string; list: PackageSummary[] | 'error'; headUnits: HeadUnitOption[] | null } | null>(null)
   useEffect(() => {
     if (!reqKey || !carForFit) return
@@ -231,6 +237,7 @@ export default function TrimScreen() {
   const pick = (key: string, value: string) => router.setParams({ [key]: value } as any)
   const seatQ: Question[] = [
     ...(needSeat ? [{ key: 'seat', label: 'Does your rear seat fold down?', value: seat, options: [{ label: 'Yes, it folds down', value: 'folds' }, { label: 'No, it doesn’t fold', value: 'fixed' }] }] : []),
+    ...(needTweeter ? [{ key: 'tw', label: 'Does your truck have tweeters (small speakers) up high in the front doors?', value: tw, options: [{ label: 'Yes, it has door tweeters', value: 'door' }, { label: 'No tweeters', value: 'none' }] }] : []),
   ]
   const field = (q: Question) => (
     <View key={q.key} style={{ minWidth: 220, flexGrow: 1, maxWidth: 420 }}>
@@ -347,6 +354,8 @@ export default function TrimScreen() {
                     note(`Choose your factory audio system above to see the systems for your ${fullName}.`)
                   ) : needSeat && !seat ? (
                     note(`Tell us whether your rear seat folds down to see the systems for your ${fullName}.`)
+                  ) : needTweeter && !tw ? (
+                    note(`Tell us whether your truck has tweeters in the front doors to see the systems for your ${fullName}.`)
                   ) : !got ? (
                     <ActivityIndicator color={colors.ink} />
                   ) : got.list === 'error' ? (
@@ -366,7 +375,7 @@ export default function TrimScreen() {
                         return (
                           <Link
                             key={g.system ?? p.id}
-                            href={`/packages/detail?sku=${encodeURIComponent(p.sku ?? String(p.id))}&vid=${encodeURIComponent(vehicle.vehicle_id)}${fit?.id ? `&sys=${encodeURIComponent(fit.id)}` : ''}${seat ? `&seat=${seat}` : ''}` as any}
+                            href={`/packages/detail?sku=${encodeURIComponent(p.sku ?? String(p.id))}&vid=${encodeURIComponent(vehicle.vehicle_id)}${fit?.id ? `&sys=${encodeURIComponent(fit.id)}` : ''}${seat ? `&seat=${seat}` : ''}${tw ? `&tw=${tw}` : ''}` as any}
                             asChild
                           >
                             <Pressable>
