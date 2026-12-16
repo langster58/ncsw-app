@@ -380,7 +380,7 @@ export default function TrimScreen() {
                                   <Text style={{ fontFamily: fonts.display, fontSize: 20, color: colors.ink }}>
                                     {copy?.name ?? `System ${g.system ?? ''}`}
                                   </Text>
-                                  <Metaline items={[`from $${g.from.toLocaleString()} installed`, ...counts]} />
+                                  <Metaline items={[Number.isFinite(g.from) ? `from $${g.from.toLocaleString()} installed` : 'Installed price coming soon', ...counts]} />
                                   {copy ? (
                                     <Text style={{ fontFamily: fonts.body, fontSize: 15, lineHeight: 22, color: colors.gray }}>{copy.blurb}</Text>
                                   ) : null}

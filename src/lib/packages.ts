@@ -342,6 +342,8 @@ export const SYSTEM_COPY: Record<number, { name: string; blurb: string }> = {
   7: { name: 'Wideband system with a front sub', blurb: 'The wideband system plus a 10 in sub through the floor under a front seat, so the bass sits up front with the music.' },
   8: { name: 'Wideband system with two front subs', blurb: 'The wideband system plus two subs through the floor under the front seats, for centered bass up front.' },
   9: { name: 'Wideband system with two sealed front subs', blurb: 'The wideband system plus two 8 in subs in sealed boxes under the front seats, no cutting into the floor.' },
+  11: { name: 'Two-way bass culture system', blurb: 'The two-way system with two 18 in subwoofers on a baffle that uses the trunk as their enclosure, tuned so the bass below 40 Hz runs about 30 dB over the music: you feel it in the seat while the front speakers still carry the vocals.' },
+  12: { name: 'Wideband bass culture system', blurb: 'The wideband system with two 18 in subwoofers on a baffle that uses the trunk as their enclosure, tuned so the bass below 40 Hz runs about 30 dB over the music: you feel it in the seat while the front speakers still carry the vocals.' },
 }
 
 export type VehiclePick = {
