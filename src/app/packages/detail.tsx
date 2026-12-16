@@ -486,8 +486,28 @@ export default function PackageDetailScreen() {
     addItem('Enclosure', pkg.bass_alignment === 'ported' ? 'Ported box' : pkg.bass_alignment === 'sealed' ? 'Sealed box' : 'No box (infinite baffle)')
   }
   if (bassCulture && pkg?.bass_alignment === 'ported') catItems.set('Enclosure', (catItems.get('Enclosure') ?? ['Ported box']).map((x) => `${x}, tuned 23 Hz`))
+  // Standard size scale XXS-XXL (Brett 2026-12-16): one physical measure per category, fixed cut-offs
+  // set from every part in a live system (thread "bass culture"). No box and the source get no letter.
+  const SIZES = ['XXS', 'XS', 'S', 'M', 'L', 'XL', 'XXL']
+  const grade = (x: number | null, cuts: number[]) => (x == null || !Number.isFinite(x) || x <= 0 ? null : SIZES[cuts.filter((c) => x >= c).length])
+  const num = (v: unknown) => (v == null || v === '' ? NaN : Number(v))
+  const rowOf = (c: ResolvedComponent) => (c.row ?? {}) as Record<string, unknown>
+  const subAir = withAmps.filter((c) => c.collection === 'subwoofers').reduce((a, c) => {
+    const r = rowOf(c); const x = num(r.effective_xmax_mm ?? r.xmax_mm); const sd = num(r.sd_cm2)
+    return Number.isFinite(x) && Number.isFinite(sd) ? a + c.qty * sd * x / 10 : a
+  }, 0)
+  const doorSize = Math.max(0, ...withAmps.filter((c) => catOf(c) === 'Front stage').map((c) => num(rowOf(c).driver_size_in)).filter(Number.isFinite))
+  const ampWatts = withAmps.filter(isAmp).reduce((a, c) => a + c.qty * (num(rowOf(c).watts_rms) || 0), 0)
+  const dspOuts = withAmps.filter((c) => c.collection === 'dsp_processors').map((c) => num(rowOf(c).outputs)).find(Number.isFinite) ?? null
+  const sizeOf: Record<string, string | null> = {
+    'Front stage': grade(doorSize, [4.5, 6, 6.8, 7.5, 9, 11]),
+    Subwoofers: grade(subAir, [750, 1100, 1600, 2300, 3400, 5000]),
+    Enclosure: pkg?.bass_alignment === 'sealed' || pkg?.bass_alignment === 'ported' ? grade(pkg?.box_ft3 ?? null, [0.9, 1.3, 1.8, 2.5, 4, 6]) : null,
+    Amplification: grade(ampWatts, [1400, 2000, 2800, 3800, 5000, 6500]),
+    Signal: grade(dspOuts, [4, 5, 7, 10, 14, 20]),
+  }
   const catList = ['Source', 'Signal', 'Front stage', 'Subwoofers', 'Enclosure', 'Amplification']
-    .filter((k) => catItems.has(k)).map((k) => ({ label: k, item: (catItems.get(k) ?? []).join(' + ') }))
+    .filter((k) => catItems.has(k)).map((k) => ({ label: k, size: sizeOf[k] ?? null, item: (catItems.get(k) ?? []).join(' + ') }))
 
   let p2 = ''
   if (vehicle) {
@@ -640,6 +660,7 @@ export default function PackageDetailScreen() {
                     {catList.map((r) => (
                       <View key={r.label} style={{ flexDirection: 'row', gap: 16, alignItems: 'baseline' } as any}>
                         <Text style={{ fontFamily: fonts.body, fontSize: metaSize as any, color: colors.gray, width: 130 } as any}>{r.label}</Text>
+                        <Text style={{ fontFamily: fonts.body, fontSize: metaSize as any, fontWeight: '600', color: colors.ink, width: 40 } as any}>{r.size ?? ''}</Text>
                         <Text style={{ fontFamily: fonts.body, fontSize: metaSize as any, color: colors.ink, flex: 1 } as any}>{r.item}</Text>
                       </View>
                     ))}

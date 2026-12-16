@@ -429,6 +429,8 @@ export type PackageSummary = {
   display_name?: string | null
   topology?: string | null
   bass_alignment?: string | null
+  /** box air for the sub stage (sub_stages.sealed_box_min_ft3; ported stages keep their box here too) */
+  box_ft3?: number | null
   // enclosure_bucket = the PLP Enclosure column value (customer picks between
   // every option that fits): 'sealed_prefab' | 'custom_sealed' | 'ported' | 'trunk_ib'.
   enclosure_bucket?: string | null
@@ -1372,6 +1374,7 @@ function variantSummary(v: VariantRow, cat: VariantCatalog, vehicle: SeatFacts |
     display_name: [front, subs, dsp].filter(Boolean).join(' · ') || `System ${v.id}`,
     topology: v.front_stage,
     bass_alignment: bass ? BASS_ALIGNMENT[bass] ?? bass : null,
+    box_ft3: v.sealed_box_min_ft3 == null ? null : Number(v.sealed_box_min_ft3),
     price_total: variantPartsTotal(cat, v.id),
     price_installed: variantInstalled(cat, v, vehicle),
     summary: null,
