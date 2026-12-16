@@ -465,10 +465,11 @@ export default function PackageDetailScreen() {
 
   // Bass culture systems (11, 12; Brett 2026-12-16): the sub stage's trade-off, from the model (memory bass-culture-systems)
   const bassCulture = pkg?.system === 11 || pkg?.system === 12
+  const bigDoors = withAmps.some((c) => Number((c.row as Record<string, unknown> | null)?.driver_size_in ?? 0) >= 7.5)
   const pBass = !bassCulture ? '' : 'In this bass culture system the subs are tuned to run about 30 dB over the music below 40 Hz, held flat down to 20 Hz, so the bass is felt as much as heard while the front speakers carry the vocals. ' + (
     pkg?.bass_alignment === 'ported'
       ? 'The ported box, tuned at 23 Hz, gives the most output of any bass culture choice, about 5 dB beyond what 8 in front doors need at full volume. The trade is timing: the port keeps sounding after the cones stop, so the lowest bass arrives about 14 to 22 ms late, two to three times the delay of the infinite baffle choices.'
-      : `In infinite baffle, with the ${ibSpace} as the enclosure, the two 18s start and stop quickly: about 5 to 9 ms of delay in the lowest octave, against 14 to 22 ms for the ported choice, and they roll off at the same rate the cabin adds bass back. The trade is output: with 8 in front doors, these subs reach their limit 2 to 4 dB before the doors do, so in this system the subs set full volume.`)
+      : `In infinite baffle, with the ${ibSpace} as the enclosure, the two 18s start and stop quickly: about 5 to 9 ms of delay in the lowest octave, against 14 to 22 ms for the ported choice, and they roll off at the same rate the cabin adds bass back. ${bigDoors ? 'The trade is output: with 8 in front doors, these subs reach their limit 2 to 4 dB before the doors do, so in this system the subs set full volume.' : 'With 6.5 in front doors, these subs play the full tune with room to spare, so the doors set full volume.'}`)
 
   // Category list under the heading (Brett 2026-12-16): the approved six categories, each with its line items.
   const catOf = (c: ResolvedComponent): string | null =>
