@@ -461,6 +461,13 @@ export default function PackageDetailScreen() {
       `and ${dsp ? `the ${componentTitle(dsp)}` : 'DSP'} tuned in the car.`
     : ''
 
+  // Bass culture systems (11, 12; Brett 2026-12-16): the sub stage's trade-off, from the model (memory bass-culture-systems)
+  const bassCulture = pkg?.system === 11 || pkg?.system === 12
+  const pBass = !bassCulture ? '' : 'In this bass culture system the subs are tuned to run about 30 dB over the music below 40 Hz, held flat down to 20 Hz, so the bass is felt as much as heard while the front speakers carry the vocals. ' + (
+    pkg?.bass_alignment === 'ported'
+      ? 'The ported box, tuned at 23 Hz, gives the most output of any bass culture choice, about 5 dB beyond what 8 in front doors need at full volume. The trade is timing: the port keeps sounding after the cones stop, so the lowest bass arrives about 14 to 22 ms late, two to three times the delay of the no-box choices.'
+      : 'With no box, the two 18s start and stop quickly: about 5 to 9 ms of delay in the lowest octave, against 14 to 22 ms for the ported choice, and they roll off at the same rate the cabin adds bass back. The trade is output: with 8 in front doors, these subs reach their limit 2 to 4 dB before the doors do, so in this system the subs set full volume.')
+
   let p2 = ''
   if (vehicle) {
     const sys = vehicle.branded_system_name
@@ -612,6 +619,7 @@ export default function PackageDetailScreen() {
                 <FullWidthCopyContext.Provider value={true}>
                   <Lead>{p1}</Lead>
                   {p2 ? (<><View style={{ height: 14 }} /><Lead>{p2}</Lead></>) : null}
+                  {pBass ? (<><View style={{ height: 14 }} /><Lead>{pBass}</Lead></>) : null}
                   <View style={{ height: 14 }} />
                   <Lead>{p3}</Lead>
 
