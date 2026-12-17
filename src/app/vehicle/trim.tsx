@@ -6,6 +6,7 @@ import {
   Card, Container, Dropdown, Eyebrow, Heading, Metaline, Modal,
   colors, fonts, fluid, useFluidPx,
 } from '@/ui'
+import { CarPhoto } from '@/components/CarPhoto'
 import { SiteNav } from '@/components/SiteNav'
 import { Footer } from '@/components/Footer'
 import { Breadcrumb } from '@/components/Breadcrumb'
@@ -279,6 +280,7 @@ export default function TrimScreen() {
                   <View style={{ gap: 4 }}>
                     <Heading level="h2" as={1}>{fullName}</Heading>
                     {variant ? <Heading level="h2" as={2}>{variant}</Heading> : null}
+                    <CarPhoto make={vehicle?.make ?? a.make} model={vehicle?.model ?? a.model} alt={fullName} />
                   </View>
 
                   {questions.length ? (
