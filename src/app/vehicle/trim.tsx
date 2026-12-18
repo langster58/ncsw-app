@@ -329,7 +329,13 @@ export default function TrimScreen() {
                     </Modal.Body>
                   </Modal>
 
-                  {overview ? (
+                  {chosenAudio?.overview_sentence ? (
+                    <View style={{ gap: 10 }}>
+                      <Eyebrow>Your factory audio</Eyebrow>
+                      <Text style={{ fontFamily: fonts.body, fontSize: 15, lineHeight: 23, color: colors.ink, maxWidth: 720 } as any}>{chosenAudio.overview_sentence}</Text>
+                      {chosenAudio.overview_facts ? <Metaline items={chosenAudio.overview_facts.split(' · ')} /> : null}
+                    </View>
+                  ) : overview ? (
                     <View style={{ gap: 10 }}>
                       <Eyebrow>Your factory audio</Eyebrow>
                       {overview.map((t, i) => (

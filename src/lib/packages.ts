@@ -1858,6 +1858,10 @@ export type AudioOption = {
   brand_key: string
   has_fullrange: string | null
   picker_help: string | null
+  // The approved short overview for this car with this factory system (Brett, 2026-12-18):
+  // one sentence, and a fact line joined with " · ". Blank for held-back systems and pre-2000 cars.
+  overview_sentence?: string | null
+  overview_facts?: string | null
   // From the choice's factory system: what the DSP has to take from it.
   fit: SystemFit | null
 }
@@ -1935,6 +1939,7 @@ export async function fetchAudioOptions(vehicleId: string): Promise<AudioOption[
   const rows = await getItems<Row>('vehicle_audio_options', {
     filter: { vehicle_id: { _eq: vehicleId } },
     fields: ['position', 'label', 'system_name', 'brand_key', 'has_fullrange', 'picker_help', 'factory_group',
+      'overview_sentence', 'overview_facts',
       ...FIT_FIELDS.map((f) => `factory_audio_system.${f}`)],
     sort: ['position'],
     limit: 10,
