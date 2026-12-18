@@ -1,0 +1,198 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="robots" content="noindex" />
+    <meta name="referrer" content="no-referrer" />
+    <title>Inside the workshop · North Coast Soundworks</title>
+    <style>
+      @font-face {
+        font-family: Inter;
+        src: url("/fonts/Inter-Variable.woff2");
+      }
+      @font-face {
+        font-family: Creato;
+        src: url("/fonts/CreatoDisplay-Bold.woff2");
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        font:
+          16px/1.55 Inter,
+          Arial,
+          sans-serif;
+        color: #15181c;
+      }
+      header,
+      main {
+        width: min(1100px, 90%);
+        margin: auto;
+      }
+      header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        padding: 24px 0;
+        border-bottom: 1px solid #e2e3e6;
+      }
+      article {
+        display: grid;
+        grid-template-columns: 1.15fr 1fr;
+        gap: 5vw;
+        margin: 48px 0;
+      }
+      a {
+        color: #0469b7;
+        text-decoration: none;
+      }
+      h1,
+      h2 {
+        font-family: Creato, Arial;
+        letter-spacing: -0.035em;
+        line-height: 1.03;
+      }
+      h1 {
+        font-size: clamp(38px, 4vw, 58px);
+        margin: 16px 0;
+      }
+      p {
+        color: #425064;
+      }
+      figure {
+        margin: 0;
+      }
+      figure img {
+        width: 100%;
+        border-radius: 18px;
+      }
+      figcaption,
+      small {
+        color: #616d78;
+        font-size: 13px;
+      }
+      video {
+        display: block;
+        max-width: 100%;
+        max-height: 62vh;
+        margin: 16px auto;
+        border-radius: 12px;
+      }
+      summary {
+        cursor: pointer;
+        color: #006bc3;
+        padding-top: 12px;
+      }
+      form {
+        border-top: 1px solid #d8dfe4;
+        margin-top: 26px;
+      }
+      label {
+        display: block;
+        margin: 12px 0;
+        font-size: 14px;
+        font-weight: 600;
+      }
+      input,
+      textarea,
+      button {
+        display: block;
+        width: 100%;
+        padding: 12px;
+        font: inherit;
+        border: 1px solid #c6cdd7;
+        border-radius: 9px;
+        margin-top: 5px;
+        font-weight: 400;
+      }
+      button {
+        background: #056cbc;
+        color: white;
+        border: 0;
+        cursor: pointer;
+        font-weight: 600;
+        margin: 16px 0;
+      }
+      button:disabled {
+        opacity: 0.6;
+      }
+      [hidden] {
+        display: none !important;
+      }
+      @media (max-width: 760px) {
+        article {
+          grid-template-columns: 1fr;
+          margin-top: 22px;
+        }
+        figure img {
+          aspect-ratio: 1.6;
+          object-fit: cover;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <a href="/"
+        ><img
+          width="122"
+          alt="North Coast Soundworks"
+          src="/brand/NCSW-wordmark.svg" /></a
+      ><a href="/#find">Find your car ↗</a>
+    </header>
+    <main>
+      <p id="loading" role="status">Loading the installation…</p>
+      <article hidden>
+        <figure>
+          <img id="photo" alt="" />
+          <figcaption></figcaption>
+          <details>
+            <summary>Watch the fabrication</summary>
+            <video controls playsinline preload="none"></video>
+          </details>
+        </figure>
+        <section>
+          <small id="service"></small>
+          <h1></h1>
+          <p id="description"></p>
+          <form>
+            <h2>Ask about your car</h2>
+            <label
+              >Year, make and model<input
+                required
+                name="vehicle"
+                maxlength="120"
+                placeholder="e.g. 2021 Toyota Camry"
+            /></label>
+            <label
+              >Email or phone<input
+                required
+                name="contact"
+                maxlength="160"
+                autocomplete="email"
+            /></label>
+            <label
+              >What would you like to change? (optional)<textarea
+                rows="3"
+                name="message"
+                maxlength="800"
+              ></textarea>
+            </label>
+            <label hidden
+              >Company<input name="company" tabindex="-1" autocomplete="off"
+            /></label>
+            <small
+              >We’ll use your details to respond to this enquiry. We count
+              visits and enquiries from this post.</small
+            >
+            <button>Send enquiry</button>
+          </form>
+          <p role="status" id="result"></p>
+        </section>
+      </article>
+    </main>
+    <script src="/workshop.js"></script>
+  </body>
+</html>
