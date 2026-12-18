@@ -87,6 +87,9 @@ async function proxyDirectus(req, res, collection, id) {
     return
   }
 
+  // Anonymous reads must keep Directus public permissions, including on
+  // nested relations. Never forward the server token for a public request.
+  const staff = config.adminKey && req.headers['x-ncsw-admin-key'] === config.adminKey
   const query = directusQuery(req, new Set(['collection', 'id']))
   const path = `/items/${encodeURIComponent(collection)}${id ? `/${encodeURIComponent(id)}` : ''}${query}`
   const body = isWrite(req.method) && req.method !== 'DELETE' ? await readBody(req) : undefined
@@ -95,7 +98,7 @@ async function proxyDirectus(req, res, collection, id) {
     method: req.method,
     headers: {
       Accept: 'application/json',
-      Authorization: `Bearer ${config.token}`,
+      ...(staff ? { Authorization: `Bearer ${config.token}` } : {}),
       ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}),
     },
     body: body !== undefined ? JSON.stringify(body) : undefined,
