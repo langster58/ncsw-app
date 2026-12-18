@@ -1796,18 +1796,32 @@ export async function fetchTweeterOptions(
     const spot = where[vehicle?.factory_tweeter ?? '']
     return [{ slug: 'factory-location', title: spot ? `${spot} (factory location)` : 'Factory location', price: 0, included: true }]
   }
-  const rows = await getItems<InstallTypeRow>('install_types', {
-    filter: { slug: { _in: ['post-mount', 'factory-location', 'custom-a-pillars'] } },
-    fields: ['id', 'slug', 'title', 'price'],
-    limit: 10,
-  }).catch(() => [] as InstallTypeRow[])
+  // The original three services predate publication status. Preserve them
+  // while requiring an explicit release for new priced options.
+  const rows = await getItems<InstallTypeRow & {status: string}>('install_types', {
+    filter: { parent_category: { _eq: 'tweeters' } },
+    fields: ['id', 'slug', 'title', 'price', 'status'],
+    sort: ['sort', 'slug'], limit: -1,
+  })
   const out: TweeterOption[] = []
   if (!vehicle) out.push({ slug: 'post-mount', title: 'Post mount or factory location', price: 0, included: true })
   else if (hasSpot(vehicle.sail)) out.push({ slug: 'factory-location', title: 'Sail panel (factory location)', price: 0, included: true })
   else if (hasSpot(vehicle.dash)) out.push({ slug: 'factory-location', title: 'Dash (factory location)', price: 0, included: true })
   else out.push({ slug: 'post-mount', title: 'Post mount', price: 0, included: true })
-  const pillars = rows.find((r) => r.slug === 'custom-a-pillars')
-  if (pillars?.price != null) out.push({ slug: 'custom-a-pillars', title: pillars.title ?? 'Custom A-Pillars', price: Number(pillars.price), included: false })
+  const base = rows.find(r => r.slug === out[0].slug)
+  if (base?.title && vehicle && base.slug === 'post-mount') {
+    out[0].title = base.title
+    if (base.price != null && Number(base.price) > 0) {
+      out[0].price = Number(base.price)
+      out[0].included = false
+    }
+  }
+  for (const r of rows) {
+    if (!r.slug || ['post-mount','factory-location'].includes(r.slug) || r.price == null) continue
+    if (r.status !== 'published' && !(r.slug === 'custom-a-pillars' && r.status === 'draft')) continue
+    const price = Number(r.price)
+    if (Number.isFinite(price) && price >= 0) out.push({slug:r.slug,title:r.title || r.slug,price,included:price === 0})
+  }
   return out
 }
 

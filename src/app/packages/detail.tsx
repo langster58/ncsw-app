@@ -1,3 +1,4 @@
+import { FabricationGallery } from '@/components/FabricationGallery'
 import React, { useEffect, useState } from 'react'
 import { ActivityIndicator, Platform, ScrollView, Text, View } from 'react-native'
 import { useViewport } from '@/ui/viewport'
@@ -892,6 +893,7 @@ export default function PackageDetailScreen() {
                         return t ? `${t.title} · ${t.included ? 'Included' : `+${money(t.price)}`}` : slug
                       }}
                     />
+                    {tweeter && pkg?.tweeter_mount !== 'factory' && <FabricationGallery slug={tweeter.slug} />}
                     <InstallArt slug={tweeter?.slug} title={tweeter?.title ?? ''} />
                   </View>
                 ) : null}

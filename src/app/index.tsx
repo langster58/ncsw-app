@@ -1,3 +1,4 @@
+import { FabricationGallery } from '@/components/FabricationGallery'
 import { Platform, ScrollView, View } from 'react-native'
 import Head from 'expo-router/head'
 import { Reveal, colors } from '@/ui'
@@ -94,6 +95,7 @@ export default function HomeScreen() {
           <Reveal>
             <DemoCars />
           </Reveal>
+          <FabricationGallery />
           <Reveal>
             <SystemContents />
           </Reveal>

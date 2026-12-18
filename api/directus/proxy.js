@@ -75,6 +75,12 @@ async function proxyDirectus(req, res, collection, id) {
     return
   }
 
+  // The public gallery uses the anonymous /directus rewrite. Never let
+  // an anonymous reader use the service account to bypass draft access.
+  if (collection === 'installation_examples' && (!config.adminKey || req.headers['x-ncsw-admin-key'] !== config.adminKey)) {
+    sendJson(res, 403, { error: 'Use the published gallery' })
+    return
+  }
   const adminError = requireAdminKey(req, config)
   if (adminError) {
     sendJson(res, 401, { error: adminError })
