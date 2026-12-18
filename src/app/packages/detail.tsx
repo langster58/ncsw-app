@@ -62,6 +62,7 @@ import {
   headUnitNote,
   needsHelix,
   sourceKind,
+  playsThroughFactory,
   fetchPackagesForVehicle,
   type InstallationRow,
   type PackageDetail,
@@ -305,8 +306,8 @@ export default function PackageDetailScreen() {
         const d = dr.find((x) => x.slug === p.dsp_id)
         const fr = factoryFullRange(v, fit)
         const asked = hus.find((h) => h.slug === params.hu)
-        if (!asked || (d && !dspWorksWith(d, sourceKind(asked), fr, fit?.has_sub ?? null, needsHelix(fit)))) {
-          setHu(d && !dspWorksWith(d, 'factory', fr, fit?.has_sub ?? null, needsHelix(fit)) && dspWorksWith(d, 'phone', fr) ? 'phone' : 'factory')
+        if (!asked || playsThroughFactory(fit, sourceKind(asked)) || (d && !dspWorksWith(d, sourceKind(asked), fr, fit?.has_sub ?? null, needsHelix(fit)))) {
+          setHu(fit?.tap_point === 'digital-at-amp' || (d && !dspWorksWith(d, 'factory', fr, fit?.has_sub ?? null, needsHelix(fit)) && dspWorksWith(d, 'phone', fr)) ? 'phone' : 'factory')
         }
         setAccPrices(await fetchAccessoryPrices([...new Set(dr.flatMap((x) => [x.remote, x.upgrade_remote, ...(x.phone_adapters ?? [])]).filter((x): x is string => !!x))]).catch(() => ({})))
         if (!live) return
@@ -410,8 +411,8 @@ export default function PackageDetailScreen() {
   const dspOk = !dspRows.length || dspWorksWith(curDsp, huSrc, fullRange, sysFit?.has_sub ?? null, needsHelix(sysFit))
   const dspChoices = choices.dsp.filter((c) => !dspRows.length || dspWorksWith(dspRow(c.dsp), huSrc, fullRange, sysFit?.has_sub ?? null, needsHelix(sysFit)))
   // Only head unit options some processor of this system can take are offered.
-  const huWorks = (o: HeadUnitOption) => !dspRows.length || [curDsp, ...choices.dsp.map((c) => dspRow(c.dsp))]
-    .some((d) => dspWorksWith(d, sourceKind(o), fullRange, sysFit?.has_sub ?? null, needsHelix(sysFit)))
+  const huWorks = (o: HeadUnitOption) => !playsThroughFactory(sysFit, sourceKind(o)) && (!dspRows.length || [curDsp, ...choices.dsp.map((c) => dspRow(c.dsp))]
+    .some((d) => dspWorksWith(d, sourceKind(o), fullRange, sysFit?.has_sub ?? null, needsHelix(sysFit))))
   const huShown = huOpts.filter(huWorks)
   const factoryNeedsHelix = needsHelix(sysFit) && huShown.length > 0 && !huShown.some((o) => o.kind === 'factory')
   // The USB adapter that takes a phone into this DSP: the one picked, or its first.

@@ -1671,6 +1671,12 @@ const isMadeForCarHeadUnit = (slug: string) => /radio|head-unit/.test(slug)
 export const sourceKind = (o: Pick<HeadUnitOption, 'kind' | 'slug'> | null | undefined): HeadUnitKind =>
   !o ? 'factory' : o.kind === 'carplay' ? (o.slug.includes('mazda-carplay-usb-hub') ? 'factory' : 'phone') : o.kind
 
+/** Hyundai/Kia/Genesis digital-amp cars (Brett, 2026-12-18): the factory head unit sends music at one
+ * fixed level, so the phone plays the music and the factory amp keeps calls and navigation. Sources whose
+ * music passes through the factory head unit are not offered there. */
+export const playsThroughFactory = (fit: SystemFit | null, kind: HeadUnitKind): boolean =>
+  fit?.tap_point === 'digital-at-amp' && (kind === 'factory' || kind === 'streaming')
+
 /** The factory signal needs a Helix: to undo fixed shaping ('fixable'), or to run the
  * factory head unit at one volume when its shaping moves with volume ('not-fixable'). */
 export const needsHelix = (fit: SystemFit | null): boolean =>
@@ -1679,12 +1685,12 @@ export const needsHelix = (fit: SystemFit | null): boolean =>
 /** What choosing a head unit option means for listening, in this car. */
 export function headUnitNote(opt: HeadUnitOption | null, fit: SystemFit | null): string | null {
   if (!opt) return null
+  if (opt.kind === 'phone' && fit?.tap_point === 'digital-at-amp') return 'Your phone plays the music straight into our processor. The factory amp stays and feeds the processor for calls, navigation and radio, and the factory volume knob controls those.'
   if (opt.kind === 'phone') return 'Your phone connects straight to our processor for music, so the music never passes through the factory head unit. The factory head unit stays for everything else. Its volume knob doesn’t control the music from your phone.'
   if (opt.kind === 'radio') return 'This replaces the factory head unit and sends our processor a clean signal.'
   if (opt.kind === 'streaming') return 'The box plugs into your factory CarPlay connection. Its sound comes through the factory head unit.'
   if (opt.slug.includes('mazda-carplay-usb-hub')) return 'This adds CarPlay to the factory head unit. Its sound comes through the factory head unit.'
   if (opt.kind === 'carplay') return 'The box puts Apple CarPlay and Android Auto on your factory screen. Its music goes to our processor without passing through the factory head unit.'
-  if (fit?.tap_point === 'digital-at-amp') return 'We connect at the factory amplifier, so your volume knob controls the new system. The factory sound shaping comes along with it, so for music we recommend playing from your phone instead.'
   if (fit?.factory_path === 'usable') return 'Music, calls and chimes all come from the factory head unit, and its volume knob controls the new system.'
   if (fit?.factory_path === 'fixable') return 'Music, calls and chimes all come from the factory head unit, and its volume knob controls the new system. The Helix processor undoes the factory sound shaping.'
   if (fit?.factory_path === 'not-fixable') return 'The factory head unit stays at the one volume we tune it at, and you change the volume with the Helix remote.'
