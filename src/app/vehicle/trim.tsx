@@ -14,6 +14,7 @@ import { useCarRows, useMounted } from '@/lib/use-car'
 import {
   PLAIN_SERIES,
   SYSTEM_COPY,
+  systemBlurb,
   bodyOptions,
   cabOptions,
   engineLabel,
@@ -399,7 +400,7 @@ export default function TrimScreen() {
                                   </Text>
                                   <Metaline items={[Number.isFinite(g.from) ? `from $${g.from.toLocaleString()} installed` : 'Installed price coming soon', ...counts]} />
                                   {copy ? (
-                                    <Text style={{ fontFamily: fonts.body, fontSize: 15, lineHeight: 22, color: colors.gray }}>{copy.blurb}</Text>
+                                    <Text style={{ fontFamily: fonts.body, fontSize: 15, lineHeight: 22, color: colors.gray }}>{systemBlurb(g.system, vehicle?.vehicle_category) ?? copy.blurb}</Text>
                                   ) : null}
                                   <Text style={{ fontFamily: fonts.body, fontSize: 14, lineHeight: 21, color: colors.gray }}>
                                     Bass: {g.basses.join('; ')}

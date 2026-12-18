@@ -348,6 +348,16 @@ export const SYSTEM_COPY: Record<number, { name: string; blurb: string }> = {
   12: { name: 'Wideband bass culture system', blurb: 'The wideband system with two 18 in subwoofers on a baffle that uses the trunk as their enclosure, tuned so the bass below 40 Hz runs about 30 dB over the music: you feel it in the seat while the front speakers still carry the vocals.' },
 }
 
+/** A system's blurb for this car: where the subwoofers go depends on the body (2026-12-18). Trucks put
+ * them in a box behind or under the seat; SUVs, hatchbacks, wagons and minivans in the cargo area. */
+export function systemBlurb(id: number | null | undefined, category: string | null | undefined): string | null {
+  const blurb = id != null ? SYSTEM_COPY[id]?.blurb : undefined
+  if (!blurb) return null
+  if (category === 'truck') return blurb.replace('subwoofers in the trunk', 'subwoofers in a box behind or under the seat')
+  if (category === 'cargo') return blurb.replace('subwoofers in the trunk', 'subwoofers in the cargo area')
+  return blurb
+}
+
 export type VehiclePick = {
   series?: string
   /** Body style — sedan/wagon/coupe. Carries different cargo dimensions. */
