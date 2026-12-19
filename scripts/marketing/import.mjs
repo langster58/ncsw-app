@@ -8,6 +8,7 @@ import {
   root,
   vault,
   readVideo,
+  instagramSummary,
   mediaId,
   ImportError,
 } from "./platforms.mjs";
@@ -65,7 +66,22 @@ export async function status() {
   try {
     last = JSON.parse(await readFile(root + "/last.json", "utf8"));
   } catch {}
-  return { connected, last };
+  let instagram = null;
+  if (connected.instagram) {
+    try {
+      [instagram] = await get(
+        "/items/social_account_metrics?filter[channel][_eq]=instagram&filter[username][_eq]=northcoastsoundworks&sort=-window_end&limit=1&fields=username,window_end,media_count,followers,reach,views,profile_views,accounts_engaged,total_interactions",
+      );
+    } catch {
+      return {
+        connected,
+        last,
+        accountError:
+          "Could not load the latest Instagram reading from Directus.",
+      };
+    }
+  }
+  return { connected, last, instagram };
 }
 export async function sync() {
   const lock = root + "/running";
@@ -91,6 +107,24 @@ export async function sync() {
   };
   try {
     if ((await get("/users/me")).status !== "active") throw Error();
+    try {
+      const account = await vault("get", "instagram");
+      if (account?.mode === "unified") {
+        const row = await instagramSummary(account);
+        const path = "/items/social_account_metrics";
+        const [existing] = await get(
+          path +
+            "?fields=id&filter[snapshot_key][_eq]=" +
+            encodeURIComponent(row.snapshot_key) +
+            "&limit=1",
+        );
+        if (existing) await api("PATCH", path + "/" + existing.id, row);
+        else await api("POST", path, row);
+        report.instagramSaved = true;
+      }
+    } catch (e) {
+      report.issues.push({ channel: "instagram", message: issue(e) });
+    }
     const posts = [];
     for (let page = 1; ; page++) {
       const batch = await get(

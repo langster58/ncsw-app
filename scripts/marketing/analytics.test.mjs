@@ -1,6 +1,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mediaId, readVideo, begin } from "./platforms.mjs";
+import {
+  mediaId,
+  readVideo,
+  begin,
+  instagramAccount,
+  instagramSummary,
+} from "./platforms.mjs";
 import { snapshot } from "./import.mjs";
 test("Google and TikTok desktop authorization use different PKCE encodings", () => {
   for (const name of ["youtube", "tiktok"]) {
@@ -135,5 +141,88 @@ test("No data, invalid links and unavailable views cannot produce a snapshot", a
     readVideo("facebook", "123", "dummy", async () => {
       throw Error("offline");
     }),
+  );
+});
+
+test("Unified Login selects the workshop account, not the system user or another asset", async () => {
+  const request = async (url, options) => {
+    assert.equal(
+      new URL(url).pathname,
+      "/v27.0/me/assigned_instagram_accounts",
+    );
+    assert.equal(options.headers.Authorization, "Bearer demo");
+    return {
+      data: [
+        { username: "other", id: "78" },
+        { username: "northcoastsoundworks", id: "12" },
+      ],
+    };
+  };
+  assert.equal(await instagramAccount("demo", request), "12");
+  await assert.rejects(
+    instagramAccount("demo", async () => ({
+      data: [{ username: "other", id: "12" }],
+    })),
+  );
+});
+test("Unified Login uses Instagram asset IDs for media and native IDs for insights", async () => {
+  const result = await readVideo(
+    "instagram",
+    "XX33",
+    { accountId: "12", token: "demo" },
+    async (url, options) => {
+      const u = new URL(url);
+      assert.equal(u.hostname, "graph.facebook.com");
+      assert.equal(options.headers.Authorization, "Bearer demo");
+      if (u.pathname === "/v27.0/12/media")
+        return {
+          data: [
+            { id: "456", permalink: "https://www.instagram.com/reel/XX33/" },
+          ],
+        };
+      assert.equal(u.pathname, "/v27.0/456/insights");
+      return {
+        data: [
+          { name: u.searchParams.get("metric"), values: [{ value: 1000 }] },
+        ],
+      };
+    },
+  );
+  assert.equal(result.media_key, "instagram:456");
+  assert.equal(result.watch_seconds, 1);
+  assert.equal(result.views, 1000);
+});
+test("Account summary distinguishes missing signals and zeros and keeps secrets out of Directus", async () => {
+  const request = async (url) => {
+    const u = new URL(url);
+    assert(!u.searchParams.has("access_token"));
+    if (u.pathname.endsWith("/insights")) {
+      assert.equal(
+        u.searchParams.get("until") - u.searchParams.get("since"),
+        86400,
+      );
+      return {
+        data: [
+          { name: "reach", total_value: { value: 0 } },
+          { name: "views", total_value: { value: 123 } },
+        ],
+      };
+    }
+    return { username: "northcoastsoundworks", id: "12", media_count: 0 };
+  };
+  const account = { accountId: "12", token: "private-demo" };
+  const result = await instagramSummary(
+    account,
+    Date.parse("2026-12-19T01:00:00Z"),
+    request,
+  );
+  assert.equal(result.snapshot_key, "instagram:12:2026-12-18");
+  assert.equal(result.reach, 0);
+  assert.equal(result.followers, null);
+  assert.equal(result.profile_views, null);
+  assert.equal(result.views, 123);
+  assert(!JSON.stringify(result).includes(account.token));
+  await assert.rejects(
+    instagramSummary({ ...account, accountId: "99" }, Date.now(), request),
   );
 });

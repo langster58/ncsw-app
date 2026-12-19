@@ -130,25 +130,46 @@ const graph = {
   facebook: "https://graph.facebook.com/v27.0/",
 };
 const auth = (token) => ({ headers: { Authorization: "Bearer " + token } });
+// Unified Login's /me is a system user. Resolve the Instagram asset explicitly.
+export async function instagramAccount(token, request = http) {
+  const result = await request(
+    graph.facebook + "me/assigned_instagram_accounts?fields=id,username",
+    auth(token),
+  );
+  const account = result.data?.find(
+    (a) => a.username === "northcoastsoundworks",
+  );
+  if (!account || !/^\d+$/.test(account.id))
+    fail("Select @northcoastsoundworks in Meta Business Login.");
+  return account.id;
+}
 export async function connectMeta(channel, token) {
   if (!["instagram", "facebook"].includes(channel) || !token)
     fail("A platform token is required.");
-  const j = await http(
-    graph[channel] +
-      "me?fields=" +
-      (channel === "instagram" ? "user_id,username" : "id,category"),
-    auth(token),
-  );
-  if (
-    (channel === "facebook" && !j.category) ||
-    (channel === "instagram" && !j.user_id)
-  )
-    fail("Use a Page or Instagram Professional account.");
+  if (channel === "instagram") {
+    const accountId = await instagramAccount(token);
+    await http(
+      graph.facebook + accountId + "/media?fields=id&limit=1",
+      auth(token),
+    );
+    await vault("put", channel, {
+      channel,
+      token,
+      accountId,
+      mode: "unified",
+      issued: Date.now(),
+    });
+    return;
+  }
+  const j = await http(graph.facebook + "me?fields=id,category", auth(token));
+  if (!j.category) fail("Use a Facebook Page access token.");
   await vault("put", channel, { channel, token, issued: Date.now() });
 }
 export async function access(channel) {
   const a = await vault("get", channel);
   if (!a) fail("Connect this channel in Studio.");
+  if (channel === "instagram" && a.mode === "unified")
+    return { accountId: a.accountId, token: a.token };
   if (a.refresh && a.expires < Date.now() + 600000)
     return (
       await exchange(a, {
@@ -222,6 +243,14 @@ function metric(data, key) {
   return count(m?.values?.[0]?.value ?? m?.total_value?.value);
 }
 export async function readVideo(channel, id, token, request = http) {
+  const unified = channel === "instagram" && typeof token === "object";
+  const baseUrl = unified ? graph.facebook : graph[channel];
+  const actor = unified ? token.accountId : "me";
+  if (unified) {
+    if (!/^\d+$/.test(actor) || !token.token)
+      fail("Reconnect Instagram in Studio.");
+    token = token.token;
+  }
   const get = (base, params) =>
     request(base + "?" + new URLSearchParams(params), auth(token));
   let r = {};
@@ -277,7 +306,7 @@ export async function readVideo(channel, id, token, request = http) {
     if (ig) {
       let match, after;
       for (let page = 0; page < 30; page++) {
-        const j = await get(graph.instagram + "me/media", {
+        const j = await get(baseUrl + actor + "/media", {
           fields: "id,permalink",
           limit: "100",
           ...(after ? { after } : {}),
@@ -296,7 +325,7 @@ export async function readVideo(channel, id, token, request = http) {
         fail("Video not found in the connected Instagram account.");
       id = match.id;
     }
-    const url = graph[channel] + id + (ig ? "/insights" : "/video_insights");
+    const url = baseUrl + id + (ig ? "/insights" : "/video_insights");
     const key = ig ? "views" : "fb_reels_total_plays";
     const watched = ig
       ? "ig_reels_video_view_total_time"
@@ -326,4 +355,55 @@ export async function readVideo(channel, id, token, request = http) {
   if (r.views == null)
     fail("No view count returned. Check media ownership and permissions.");
   return { ...r, media_key: channel + ":" + id, source: channel };
+}
+
+// A daily observation of the rolling window, separate from cumulative Reel totals.
+export async function instagramSummary(
+  { accountId, token },
+  now = Date.now(),
+  request = http,
+) {
+  if (!/^\d+$/.test(accountId) || !token)
+    fail("Reconnect Instagram in Studio.");
+  const base = graph.facebook + accountId;
+  const end = Math.floor(now / 1000);
+  const metrics = [
+    "views",
+    "reach",
+    "profile_views",
+    "accounts_engaged",
+    "total_interactions",
+  ];
+  const params = new URLSearchParams({
+    metric: metrics.join(","),
+    period: "day",
+    metric_type: "total_value",
+    since: String(end - 86400),
+    until: String(end),
+  });
+  const [profile, report] = await Promise.all([
+    request(
+      base + "?fields=id,username,followers_count,media_count",
+      auth(token),
+    ),
+    request(base + "/insights?" + params, auth(token)),
+  ]);
+  if (profile.id !== accountId || profile.username !== "northcoastsoundworks")
+    fail("Check the Instagram account assigned to NCSW.");
+  if (!Array.isArray(report.data))
+    fail("Instagram returned no insights response.");
+  const sample_day = new Intl.DateTimeFormat("sv-SE", {
+    timeZone: "America/New_York",
+  }).format(new Date(now));
+  return {
+    snapshot_key: "instagram:" + accountId + ":" + sample_day,
+    sample_day,
+    channel: "instagram",
+    username: profile.username,
+    window_start: new Date((end - 86400) * 1000).toISOString(),
+    window_end: new Date(end * 1000).toISOString(),
+    followers: count(profile.followers_count),
+    media_count: count(profile.media_count),
+    ...Object.fromEntries(metrics.map((k) => [k, metric(report.data, k)])),
+  };
 }
