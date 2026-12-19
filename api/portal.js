@@ -108,10 +108,18 @@ module.exports = async function handler(req, res) {
       return json(401);
     const quote = req.query.quote === "1",
       table = quote ? "quote_access" : "portal_access",
-      approve = quote && ["approve", "appointment"].includes(action);
+      approve =
+        quote && ["approve", "appointment", "destination"].includes(action);
     if (
       quote &&
-      !["login", "logout", "record", "approve", "appointment"].includes(action)
+      ![
+        "login",
+        "logout",
+        "record",
+        "approve",
+        "appointment",
+        "destination",
+      ].includes(action)
     )
       return json(403);
     const login = action === "login",
@@ -194,6 +202,7 @@ module.exports = async function handler(req, res) {
           );
         },
         action === "appointment" ? req.body : undefined,
+        action === "destination" ? (req.body?.address ?? null) : undefined,
       );
       return json(code, result);
     }

@@ -32,6 +32,77 @@ function lock(s = "") {
   $("#show").textContent = "Show";
   message(s);
 }
+function renderShipping(container, q, add) {
+  const s = q.booking.shipping;
+  if (!s) return;
+  if (s.tracking) {
+    const t = s.tracking;
+    add("h2", t.carrier + " tracking");
+    add("p", t.number);
+    const link = add("a", "Track package ↗");
+    link.href = t.url;
+    link.target = "_blank";
+    link.rel = "noopener noreferrer";
+    link.className = "nickelPay";
+    add(
+      "p",
+      "Label created. The carrier may show no movement until the first scan.",
+    );
+    return;
+  }
+  if (s.addressSaved) {
+    add("p", "Shipping address received. Contact the workshop for changes.");
+    return;
+  }
+  add("h2", "Where should we send your order?");
+  add("p", "Enter a US delivery address. Check it carefully before saving.");
+  const form = document.createElement("form");
+  form.className = "delivery";
+  container.append(form);
+  for (const [name, title, auto] of [
+    ["name", "Recipient", "name"],
+    ["street1", "Street address", "address-line1"],
+    ["street2", "Apartment or suite (optional)", "address-line2"],
+    ["city", "City", "address-level2"],
+    ["state", "State (two letters)", "address-level1"],
+    ["zip", "ZIP code", "postal-code"],
+  ]) {
+    const label = document.createElement("label");
+    label.textContent = title;
+    const input = document.createElement("input");
+    input.name = name;
+    input.required = name !== "street2";
+    input.autocomplete = "shipping " + auto;
+    input.maxLength = name === "state" ? 2 : 80;
+    if (name === "name") input.value = s.recipient || "";
+    if (name === "zip") input.pattern = "[0-9]{5}(-[0-9]{4})?";
+    label.append(input);
+    form.append(label);
+  }
+  const btn = document.createElement("button"),
+    feedback = document.createElement("p");
+  btn.textContent = "Confirm shipping address";
+  feedback.setAttribute("role", "status");
+  form.append(btn, feedback);
+  form.onsubmit = async (e) => {
+    e.preventDefault();
+    btn.disabled = true;
+    try {
+      const r = await request("destination", {
+        version: q.version,
+        address: Object.fromEntries(new FormData(form)),
+      });
+      if (r.ok || r.status === 401 || r.status === 409) return refresh();
+      feedback.textContent =
+        "Check your address, state abbreviation and ZIP code. Contact the workshop if you need help.";
+    } catch {
+      feedback.textContent = "Unable to confirm. Refresh before retrying.";
+    } finally {
+      btn.disabled = false;
+    }
+  };
+}
+
 function renderQuote(container, q) {
   const usd = (c) =>
     (c / 100).toLocaleString("en-US", { style: "currency", currency: "USD" });
@@ -77,6 +148,7 @@ function renderQuote(container, q) {
         ? "Balance due   " + usd(f.balance)
         : "Paid in full · " + usd(0) + " due",
     );
+    if (ship) renderShipping(container, q, add);
     if (!ship)
       add(
         "p",
@@ -84,9 +156,13 @@ function renderQuote(container, q) {
           ? "Please pay at the shop when you pick up your order. "
           : "") + "We’ll message you to arrange pickup.",
       );
-    else if (!f.balance)
-      add("p", "Payment confirmed. We’ll let you know when your order ships.");
-    else {
+    else if (!f.balance) {
+      if (!q.booking.shipping?.tracking)
+        add(
+          "p",
+          "Payment confirmed. Your tracking number will appear here when the label is ready.",
+        );
+    } else {
       add("p", "We’ll ship after payment clears.");
       if (f.url) {
         const link = add("a", "Pay " + usd(f.balance) + " ↗");
