@@ -1,4 +1,4 @@
-import { getItems } from './directus'
+import { Platform } from 'react-native'
 
 export type Example = {
   catalog_targets?: string[] | null
@@ -11,12 +11,12 @@ export type Example = {
   install_type: { slug: string; title: string; price: string | number | null; parent_category: string } | null
 }
 
-export function examples(slug?: string) {
-  return getItems<Example>('installation_examples', {
-    fields: ['id','catalog_targets','title','summary','hero_image','enhanced','video','install_type.slug','install_type.title','install_type.price','install_type.parent_category'],
-    filter: { status: { _eq: 'published' }, ...(slug ? { install_type: { slug: { _eq: slug } } } : {}) },
-    sort: ['sort','title','id'], limit: -1,
-  })
+export async function examples(slug?: string): Promise<Example[]> {
+  const base = Platform.OS === 'web' && process.env.NODE_ENV === 'production' ? '' : 'https://northcoastsoundworks.com'
+  const response = await fetch(base + '/api/installations?view=examples')
+  if (!response.ok) throw Error('Gallery unavailable')
+  const { data }: { data: Example[] } = await response.json()
+  return slug ? data.filter(row => row.install_type?.slug === slug || row.catalog_targets?.includes('install_types/' + slug)) : data
 }
 
 export function serviceLabel(row: Example) {

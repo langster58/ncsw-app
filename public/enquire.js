@@ -33,6 +33,7 @@ form.onsubmit = async (e) => {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         ...data,
+        example: new URLSearchParams(location.search).get("example"),
         work: new URLSearchParams(location.search).get("work"),
         id,
         landing: entry(),

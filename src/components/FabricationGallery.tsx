@@ -15,7 +15,7 @@ export function FabricationGallery({ targets }: { targets?: string[] }) {
   }, [])
   const active = new Set(targets)
   const rows = items.filter(r => !targets || (
-    (r.hero_image || r.video) && (
+    (
       (r.install_type && active.has('install_types/' + r.install_type.slug)) ||
       r.catalog_targets?.some(key => active.has(key))
     )

@@ -59,3 +59,52 @@ main {
 .grid h2 {
   margin-top: 12px;
 }
+nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 20px;
+  margin: 24px 0 44px;
+}
+nav a {
+  font-size: 15px;
+  text-decoration: none;
+  padding-bottom: 4px;
+}
+nav a[aria-current] {
+  color: #161e28;
+  border-bottom: 2px solid #005591;
+  font-weight: 650;
+}
+.intro {
+  max-width: 740px;
+  margin-bottom: 18px;
+}
+.intro h1 {
+  margin: 12px 0 20px;
+}
+article {
+  border-top: 1px solid #ccd3da;
+  padding-top: 32px;
+}
+article h2 {
+  margin: 8px 0 16px;
+}
+article video {
+  max-height: 370px;
+  margin: 14px 0;
+}
+.grid a {
+  text-decoration: none;
+  border-top: 1px solid #ccd3da;
+  padding-top: 20px;
+}
+.grid a:hover h2 {
+  text-decoration: underline;
+}
+.grid p {
+  margin: 14px 0;
+  font-size: 16px;
+}
+.grid figure {
+  margin-bottom: 12px;
+}

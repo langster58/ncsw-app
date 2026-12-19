@@ -1,4 +1,4 @@
-const { pages } = require("../lib/installations");
+const { pages, examples } = require("../lib/installations");
 const site = "https://northcoastsoundworks.com";
 const esc = (s) =>
   String(s)
@@ -10,6 +10,44 @@ const image = (p, lazy = false) =>
   p.photo
     ? `<figure><img ${lazy ? 'loading="lazy"' : 'fetchpriority="high"'} src="${p.photo}" alt="${esc(p.title)}">${p.enhanced ? "<figcaption>Digitally enhanced photograph</figcaption>" : ""}</figure>`
     : "";
+function price(p) {
+  if (p.price == null) return "Ask for pricing";
+  return Number(p.price) === 0
+    ? "Included in applicable packages"
+    : "+" +
+        Number(p.price).toLocaleString("en-US", {
+          style: "currency",
+          currency: "USD",
+          maximumFractionDigits: 2,
+        });
+}
+function mount(p, rows) {
+  const nav = rows
+    .filter((x) => x.works)
+    .map(
+      (x) =>
+        `<a href="${x.path}" ${x.slug === p.slug ? 'aria-current="page"' : ""}>${esc(x.title)}</a>`,
+    )
+    .join("");
+  return `<nav aria-label="Tweeter mounting options">${nav}</nav>
+ <section class="intro"><small>TWEETER MOUNTING &nbsp; / &nbsp; CLEVELAND, OH</small><h1>${esc(p.title)}</h1>
+ <p>${esc(p.summary)}</p><strong>${esc(price(p))}</strong></section>
+ ${
+   p.works
+     .map(
+       (
+         w,
+         i,
+       ) => `<article id="work-${w.id}">${w.photo ? `<div>${image(w, i > 0)}</div>` : ""}
+ <section><small>WORKSHOP INSTALLATION ${String(i + 1).padStart(2, "0")}</small>
+ ${w.title === p.title ? "" : `<h2>${esc(w.title)}</h2>`}<p>${esc(w.summary)}</p>
+ ${w.video ? `<video controls playsinline preload="metadata" aria-label="${esc(w.title)}" src="${w.video}"></video>` : ""}
+ <a class="ask" href="/enquire?work=${p.slug}&amp;example=${w.id}">Ask about this installation →</a></section></article>`,
+     )
+     .join("") ||
+   `<a class="ask" href="/enquire?work=${p.slug}">Ask about ${esc(p.title)} →</a>`
+ }`;
+}
 function html(rows, p) {
   const title =
     (p
@@ -22,7 +60,7 @@ function html(rows, p) {
   const canonical = site + (p?.path || "/installations");
   const schema = {
     "@context": "https://schema.org",
-    "@type": p ? "WebPage" : "CollectionPage",
+    "@type": p && !p.works ? "WebPage" : "CollectionPage",
     url: canonical,
     name: title,
     description,
@@ -40,11 +78,13 @@ function html(rows, p) {
  <script src="/search-entry.js"></script><link rel="stylesheet" href="/studio-info.css"><link rel="stylesheet" href="/installations.css"></head>
  <body><main><header><a href="/"><img src="/brand/NCSW-wordmark.svg" alt="North Coast Soundworks"></a><a href="/installations">Installation gallery</a></header>
  ${
-   p
-     ? `<article><div>${image(p)}</div><section><small>CLEVELAND, OH${p.category || p.service ? " &nbsp; / &nbsp; " + esc(p.category || p.service) : ""}</small><h1>${esc(p.title)}</h1><p>${esc(p.summary)}</p>
+   p?.works
+     ? mount(p, rows)
+     : p
+       ? `<article><div>${image(p)}</div><section><small>CLEVELAND, OH${p.category || p.service ? " &nbsp; / &nbsp; " + esc(p.category || p.service) : ""}</small><h1>${esc(p.title)}</h1><p>${esc(p.summary)}</p>
  <a class="ask" href="/enquire?work=${p.slug}">Ask about this installation →</a></section></article>
  ${p.video ? `<h2>Workshop video</h2><video controls playsinline preload="metadata" aria-label="${esc(p.title)}" src="${p.video}"></video>` : ""}`
-     : `<h1>Car audio installations</h1><p>From the North Coast Soundworks workshop in Cleveland, Ohio</p><div class="grid">${rows.map((x) => `<a href="${x.path}">${image(x, true)}${x.category ? "<small>" + esc(x.category) + "</small>" : ""}<h2>${esc(x.title)} →</h2></a>`).join("") || "No installations are currently on display."}</div>`
+       : `<h1>Car audio installations</h1><p>From the North Coast Soundworks workshop in Cleveland, Ohio</p><div class="grid">${rows.map((x) => `<a href="${x.path}">${image(x, true)}${x.category ? "<small>" + esc(x.category) + "</small>" : ""}<h2>${esc(x.title)} →</h2>${x.works ? `<p>${esc(x.summary)}</p><strong>${esc(price(x))}</strong>` : ""}</a>`).join("") || "No installations are currently on display."}</div>`
  }
  <footer><a href="/packages">Explore audio packages</a><a href="/enquire">Ask about your vehicle</a></footer></main></body></html>`;
 }
@@ -53,10 +93,19 @@ module.exports = async (req, res) => {
   res.setHeader("X-Content-Type-Options", "nosniff");
   if (!["GET", "HEAD"].includes(req.method)) return res.status(405).end();
   const { view, work } = req.query;
+  if (view === "examples") {
+    res.setHeader("X-Robots-Tag", "noindex");
+    try {
+      return res.status(200).json({ data: await examples() });
+    } catch {
+      return res.status(503).end();
+    }
+  }
   if (!["map", "list", "detail"].includes(view) || (view === "detail" && !work))
     return res.status(404).end();
   try {
-    const rows = await pages(view === "detail" ? work : undefined);
+    const rows = await pages();
+    const selected = rows.find((p) => p.slug === work);
     if (view === "map") {
       const paths = [
         "/",
@@ -73,11 +122,11 @@ module.exports = async (req, res) => {
           `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${paths.map((path) => "<url><loc>" + site + path + "</loc></url>").join("\n")}\n</urlset>`,
         );
     }
-    if (view === "detail" && !rows.length)
+    if (view === "detail" && !selected)
       return res.status(404).end("Installation unavailable");
     res.setHeader("Content-Type", "text/html; charset=utf-8");
     if (!rows.length) res.setHeader("X-Robots-Tag", "noindex");
-    return res.status(200).end(html(rows, view === "detail" ? rows[0] : null));
+    return res.status(200).end(html(rows, view === "detail" ? selected : null));
   } catch {
     res.setHeader("Retry-After", "300");
     return res.status(503).end("Temporarily unavailable");

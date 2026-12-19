@@ -918,6 +918,9 @@ export default function PackageDetailScreen() {
                         return t ? `${t.title} · ${t.included ? 'Included' : `+${money(t.price)}`}` : slug
                       }}
                     />
+                    {tweeter && ['post-mount', 'factory-location', 'custom-a-pillars'].includes(tweeter.slug) && (
+                      <Link href={`https://northcoastsoundworks.com/installations/${tweeter.slug}`}>Explore {tweeter.title} →</Link>
+                    )}
                     <InstallArt slug={tweeter?.slug} title={tweeter?.title ?? ''} />
                   </View>
                 ) : null}

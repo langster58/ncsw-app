@@ -70,7 +70,16 @@ module.exports = async (req, res) => {
     if (req.body.work) {
       const [page] = await pages(req.body.work);
       if (!page) return res.status(400).end();
-      data.studio_example = page.id;
+      if (page.works) {
+        data.mount_slug = page.slug;
+        const selected = req.body.example
+          ? page.works.find((w) => w.id === req.body.example)
+          : page.works.length === 1
+            ? page.works[0]
+            : null;
+        if (req.body.example && !selected) return res.status(400).end();
+        if (selected) data.studio_example = selected.id;
+      } else data.studio_example = page.id;
     }
     const r = await fetch(base + "/items/marketing_enquiries?fields=id", {
       method: "POST",
