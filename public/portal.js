@@ -44,6 +44,64 @@ function renderQuote(container, q) {
   }
   add("h2", q.vehicle + " · Revision " + q.revision);
   add("p", q.scope);
+  const f = q.accepted && q.booking?.completed && q.booking.final;
+  if (f) {
+    add("h2", "Work completed");
+    if (f.review) {
+      add(
+        "p",
+        "Please contact the workshop before making a payment. We’re checking your balance.",
+      );
+      return;
+    }
+    const ship = f.method === "ship";
+    add(
+      "p",
+      "Parts   " +
+        usd(f.parts) +
+        "\nInstallation   " +
+        usd(f.install) +
+        (ship ? "\nShipping   " + usd(f.shipping) : ""),
+    );
+    add(
+      "p",
+      "Final total   " +
+        usd(f.parts + f.install + f.shipping) +
+        "\nParts deposit received   −" +
+        usd(f.credit) +
+        (f.received ? "\nFinal payment received   −" + usd(f.received) : ""),
+    );
+    add(
+      "h2",
+      f.balance
+        ? "Balance due   " + usd(f.balance)
+        : "Paid in full · " + usd(0) + " due",
+    );
+    if (!ship)
+      add(
+        "p",
+        (f.balance
+          ? "Please pay at the shop when you pick up your order. "
+          : "") + "We’ll message you to arrange pickup.",
+      );
+    else if (!f.balance)
+      add("p", "Payment confirmed. We’ll let you know when your order ships.");
+    else {
+      add("p", "We’ll ship after payment clears.");
+      if (f.url) {
+        const link = add("a", "Pay " + usd(f.balance) + " ↗");
+        link.href = f.url;
+        link.target = "_blank";
+        link.rel = "noopener noreferrer";
+        link.className = "nickelPay";
+        add(
+          "p",
+          "Already paid? Please don’t pay again. We’ll update your balance after settlement is verified.",
+        );
+      } else add("p", "Your invoice link will appear here once it’s ready.");
+    }
+    return;
+  }
   add("p", "Parts   " + usd(q.parts) + "\nInstallation   " + usd(q.install));
   add("h2", "Total   " + total);
   if (q.deposit != null) {

@@ -73,6 +73,43 @@ async function test() {
   assert.equal((await submit({ day, arrival, answer: "confirm" }))[0], 200);
   assert.equal(order.appointment_reply.answer, "confirm");
   assert.ok(paid({ deposit_cents: 0 }));
+  const f = { method: "pickup", credit: 10000, due: 25530, shipping: 0 };
+  Object.assign(order, {
+    status: "completed",
+    final_parts_price: "100.00",
+    final_install_price: "255.30",
+    payment_refs: { private: "private-ref", ncswFinal: f },
+  });
+  const read = async () => {
+    const [code, view] = await quoteRecord(db, grant);
+    assert.equal(code, 200);
+    assert.ok(!JSON.stringify(view).includes("private-ref"));
+    return view.quote.booking.final;
+  };
+  assert.equal((await read()).balance, 25530);
+  Object.assign(f, {
+    method: "ship",
+    shipping: 2000,
+    due: 27530,
+    url: "https://sandbox.mercury.com/pay/test123",
+  });
+  assert.ok((await read()).review);
+  f.url = "https://app.mercury.com/pay/test123";
+  assert.equal((await read()).url, f.url);
+  assert.equal((await read()).balance, 27530);
+  order.install_paid_at = new Date().toISOString();
+  f.receipt = {
+    reference: "private-ref",
+    at: order.install_paid_at,
+    cents: 27530,
+  };
+  assert.equal((await read()).balance, 0);
+  assert.equal((await read()).url, null);
+  order.deposit_receipt.state = "reversed";
+  assert.ok((await read()).review);
+  console.log(
+    "Private final statements, deposit credit, shipping, receipt and reversal passed",
+  );
   console.log(
     "Parts gate, private payment link, workshop-only scheduling, busy dates and customer responses passed",
   );
