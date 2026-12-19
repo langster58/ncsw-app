@@ -334,19 +334,7 @@ export function factorySystemLabels(v: Pick<Vehicle, 'branded_system_name'>): st
 // What each system is, in the customer's words (systems.id -> copy). A car's
 // trim page lists systems, one card each; the speaker, bass and DSP choices are
 // made on the system's own page (Brett, 2026-11-27: one system with choices).
-export const SYSTEM_COPY: Record<number, { name: string; blurb: string }> = {
-  1: { name: 'Two-way system', blurb: '6.5 in speakers in the front doors, tweeters up front, subwoofers in the trunk.' },
-  2: { name: 'Under-seat system', blurb: '8 in woofers under the front seats, 4 in speakers in the doors, tweeters up front, subwoofers in the trunk.' },
-  3: { name: 'Two-way with a front sub', blurb: 'The two-way system plus a 10 in sub through the floor under a front seat, so the bass sits up front with the music.' },
-  4: { name: 'Two-way with two front subs', blurb: 'The two-way system plus two subs through the floor under the front seats, for centered bass up front.' },
-  6: { name: 'Wideband system', blurb: 'A small full-range speaker up high plays the voice, on a post or in the factory dash spot; 6.5 in speakers in the doors play the midbass; subwoofers in the trunk.' },
-  5: { name: 'Two-way with two sealed front subs', blurb: 'The two-way system plus two 8 in subs in sealed boxes under the front seats, no cutting into the floor.' },
-  7: { name: 'Wideband system with a front sub', blurb: 'The wideband system plus a 10 in sub through the floor under a front seat, so the bass sits up front with the music.' },
-  8: { name: 'Wideband system with two front subs', blurb: 'The wideband system plus two subs through the floor under the front seats, for centered bass up front.' },
-  9: { name: 'Wideband system with two sealed front subs', blurb: 'The wideband system plus two 8 in subs in sealed boxes under the front seats, no cutting into the floor.' },
-  11: { name: 'Two-way bass culture system', blurb: 'The two-way system with two 18 in subwoofers on a baffle that uses the trunk as their enclosure, tuned so the bass below 40 Hz runs about 30 dB over the music: you feel it in the seat while the front speakers still carry the vocals.' },
-  12: { name: 'Wideband bass culture system', blurb: 'The wideband system with two 18 in subwoofers on a baffle that uses the trunk as their enclosure, tuned so the bass below 40 Hz runs about 30 dB over the music: you feel it in the seat while the front speakers still carry the vocals.' },
-}
+export const SYSTEM_COPY: Record<number, { name: string; blurb: string }> = require("./system-copy.json")
 
 /** A system's blurb for this car: where the subwoofers go depends on the body (2026-12-18). Trucks put
  * them in a box behind or under the seat; SUVs, hatchbacks, wagons and minivans in the cargo area. */
@@ -722,6 +710,7 @@ function dashOpeningIn(dash: string | null | undefined): number {
 }
 
 type VariantRow = {
+  catalog_keys?: string[]
   id: number
   system: number | null
   front_stage: string | null
@@ -927,6 +916,7 @@ async function loadPackageRows(): Promise<PackageRow[]> {
     out.push({
       id: v.id,
       system: v.system,
+      catalog_keys: [`systems/${v.system}`, `system_versions/${v.id}`, `front_stages/${v.front_stage}`, `sub_stages/${v.sub_stage}`, ...(v.front_sub_stage ? [`front_sub_stages/${v.front_sub_stage}`] : [])],
       // a two-way in a system with front subs is the two-way-front-sub front stage
       front_stage: f.kind === 'two-way' && fs ? 'two-way-front-sub' : f.kind,
       front_set: f.front_set, midbass: f.midbass, midrange: f.midrange, tweeter: f.tweeter, wideband: f.wideband,
@@ -1425,6 +1415,7 @@ export type PackageBreakdown = {
 
 // Component FKs are slugs into their product collections (slug PKs everywhere).
 export type PackageDetail = PackageSummary & {
+  catalog_keys?: string[]
   sub_id: string | null
   sub_count: number | null
   sub_enclosure_id: string | null
@@ -1455,6 +1446,7 @@ export async function fetchPackageBySku(sku: string): Promise<PackageDetail | nu
   const sub = parts.find((p) => p.role === 'subwoofer')
   return {
     ...variantSummary(v, cat, null),
+    catalog_keys: v.catalog_keys,
     install_price: baseInstall(cat, v) ?? null,
     tweeter_mount: v.tweeter_mount ?? null,
     base_service: v.base_install ?? null,

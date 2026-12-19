@@ -86,7 +86,7 @@ function html(rows, p) {
  ${p.video ? `<h2>Workshop video</h2><video controls playsinline preload="metadata" aria-label="${esc(p.title)}" src="${p.video}"></video>` : ""}`
        : `<h1>Car audio installations</h1><p>From the North Coast Soundworks workshop in Cleveland, Ohio</p><div class="grid">${rows.map((x) => `<a href="${x.path}">${image(x, true)}${x.category ? "<small>" + esc(x.category) + "</small>" : ""}<h2>${esc(x.title)} →</h2>${x.works ? `<p>${esc(x.summary)}</p><strong>${esc(price(x))}</strong>` : ""}</a>`).join("") || "No installations are currently on display."}</div>`
  }
- <footer><a href="/packages">Explore audio packages</a><a href="/enquire">Ask about your vehicle</a></footer></main></body></html>`;
+ <footer><a href="/catalog">System and component catalog</a><a href="/packages">Explore audio packages</a><a href="/enquire">Ask about your vehicle</a></footer></main></body></html>`;
 }
 module.exports = async (req, res) => {
   res.setHeader("Cache-Control", "private, no-store");
@@ -113,8 +113,22 @@ module.exports = async (req, res) => {
         "/article",
         "/modeler",
         "/installations",
+        "/catalog",
+        ...Object.keys(require("../lib/catalog").groups).map(
+          (c) => "/catalog/" + c.replaceAll("_", "-"),
+        ),
+        ...(await require("../lib/catalog-context").read("systems")).map(
+          (r) => "/catalog/systems/" + r.id,
+        ),
         ...rows.map((p) => p.path),
       ];
+      const { path } = require("../lib/catalog");
+      for (const row of await examples())
+        for (const key of row.catalog_targets) {
+          const url = path(key);
+          if (url && !paths.includes(url) && !url.startsWith("/installations/"))
+            paths.push(url);
+        }
       res.setHeader("Content-Type", "application/xml; charset=utf-8");
       return res
         .status(200)

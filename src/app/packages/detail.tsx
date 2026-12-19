@@ -442,7 +442,14 @@ export default function PackageDetailScreen() {
 
   const tweeter = tweeterOpts.find((t) => t.slug === tweeterChosen) ?? tweeterOpts[0] ?? null
   // Match only the selected configuration, including parts inside component sets.
-  const mediaTargets: string[] = []
+  const mediaTargets: string[] = [...(pkg?.catalog_keys ?? [])]
+  const versionKey = mediaTargets.find(k => k.startsWith('system_versions/'))
+  if (versionKey && pkg?.dsp_id) mediaTargets.push('variants/' + versionKey.split('/')[1] + '/' + pkg.dsp_id)
+  for (const step of install) mediaTargets.push('installation/' + step.slug)
+  const catalogHref = (key: string) => {
+    const [group, id] = key.split('/')
+    return 'https://northcoastsoundworks.com/catalog/' + group.replace(/_/g, '-') + '/' + encodeURIComponent(id)
+  }
   function target(collection: string, id?: string | number | null) {
     if (id != null && id !== '') mediaTargets.push(collection + '/' + id)
   }
@@ -731,6 +738,8 @@ export default function PackageDetailScreen() {
               <PdpSection>
                 <Band index="02" label="System" />
                 <Heading level="h2sm">System components</Heading>
+                {versionKey && <Link href={catalogHref(versionKey)}>Explore this package version →</Link>}
+                {pkg.system && <Link href={catalogHref('systems/' + pkg.system)}>Explore this system family →</Link>}
                 <View style={{ marginTop: 16 }}>
                   <Lead>
                     Each component below is the row our evaluation selected, read live from the catalog — the
@@ -743,7 +752,7 @@ export default function PackageDetailScreen() {
                       key={`${c.role}/${c.collection}/${c.slug}`}
                       style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 22, paddingVertical: 18, borderBottomWidth: i === shown.length - 1 ? 0 : 1, borderBottomColor: colors.tableLine } as any}
                     >
-                      <Text style={{ fontFamily: fonts.body, fontSize: smallSize, color: colors.ink, flexShrink: 1 } as any}>{componentTitle(c)}</Text>
+                      <View style={{ flexShrink: 1 }}><Link href={catalogHref(c.collection + "/" + c.slug)}>{componentTitle(c)}</Link></View>
                       {c.row?.price != null ? <Text style={{ fontFamily: fonts.body, fontSize: smallSize, fontWeight: '600', fontVariant: ['tabular-nums'], color: colors.tableInk } as any}>{money(Number(c.row.price) * c.qty)}</Text> : null}
                     </View>
                   ) : (
@@ -756,7 +765,7 @@ export default function PackageDetailScreen() {
                         alt={componentTitle(c)}
                       />}
                       title={componentTitle(c)}
-                      meta={<Metaline items={componentMeta(c)} />}
+                      meta={<View><Metaline items={componentMeta(c)} /><Link href={catalogHref(c.collection + "/" + c.slug)}>Component details →</Link></View>}
                       desc={c.row?.description ?? ''}
                       price={(() => {
                         const line = pkg.price_breakdown?.components?.find((l) => l.slug === c.slug)
@@ -925,6 +934,13 @@ export default function PackageDetailScreen() {
                   </View>
                 ) : null}
 
+                <View style={{gap: 6}}>
+                  {[...new Set(mediaTargets)].filter(k => /^(enclosures|box_options|install_types|head_units|dash_kits)\//.test(k) && k !== 'install_types/' + tweeter?.slug).map(k => {
+                    const [collection, id] = k.split('/')
+                    const title = collection === 'box_options' ? boxOptions.find(b => String(b.id) === id)?.label : collection === 'enclosures' ? option?.title : null
+                    return <Link key={k} href={catalogHref(k)}>Explore {title || id.replace(/-/g, ' ')} →</Link>
+                  })}
+                </View>
                 <FabricationGallery targets={mediaTargets} />
                 {option?.takesBoxOptions && materials.length && finishes.length ? (
                   <View style={{ marginTop: 8 }}>

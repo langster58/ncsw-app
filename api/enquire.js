@@ -67,6 +67,22 @@ module.exports = async (req, res) => {
       .trim()
       .replace(/\/$/, "");
     if (!base || !process.env.DIRECTUS_TOKEN) throw Error();
+    if (req.body.catalog) {
+      const { itemByKey, context } = require("../lib/catalog-context");
+      const { approvedRows } = require("../lib/installations");
+      const key = req.body.catalog;
+      const row = await itemByKey(key);
+      if (!row || req.body.work) return res.status(400).end();
+      data.catalog_target = key;
+      if (req.body.example) {
+        const scope = await context(key, row);
+        const match = (await approvedRows()).find(
+          (x) => x.example.id === req.body.example && scope.matches(x),
+        );
+        if (!match) return res.status(400).end();
+        data.studio_example = match.example.id;
+      }
+    }
     if (req.body.work) {
       const [page] = await pages(req.body.work);
       if (!page) return res.status(400).end();

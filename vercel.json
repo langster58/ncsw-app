@@ -8,6 +8,9 @@
     { "source": "/installations/audiofrog-a-pillar-fabrication", "destination": "/installations/post-mount", "permanent": true }
   ],
   "rewrites": [
+    { "source": "/catalog", "destination": "/api/catalog" },
+    { "source": "/catalog/:group", "destination": "/api/catalog?group=:group" },
+    { "source": "/catalog/:group/:item", "destination": "/api/catalog?group=:group&item=:item" },
     { "source": "/sitemap.xml", "destination": "/api/installations?view=map" },
     { "source": "/installations", "destination": "/api/installations?view=list" },
     { "source": "/installations/:slug", "destination": "/api/installations?view=detail&work=:slug" },
