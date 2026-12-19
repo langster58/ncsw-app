@@ -6,7 +6,7 @@ const invite = location.hash.slice(isQuote || isGarage ? 2 : 1);
 if (isGarage) {
   $("#login h1").textContent = "Your Garage";
   $("#intro").textContent =
-    "Use the password shared by your installer to view your vehicles and service history.";
+    "Use the password shared by your installer to design systems, compare your saved choices and see service history.";
   $("#enter").textContent = "Open my Garage →";
   $("article small").textContent = "Customer Garage";
   document.title = "My Garage · North Coast Soundworks";
@@ -503,8 +503,23 @@ function renderGarage(root, cars) {
     parent.append(el);
     return el;
   }
+  const designRequest = async (payload) => {
+    const response = await request("design", payload);
+    if (response.status === 401) {
+      lock("Sign in again to open your Garage.");
+      throw Error("Session expired.");
+    }
+    const result = await response.json();
+    if (!response.ok && !result.error)
+      throw Error("Garage unavailable. Reopen your designs to retry.");
+    return result;
+  };
+  add(root, "button", "+ Add a vehicle").onclick = async () => {
+    const { addVehicle } = await import("/garage-explorer.mjs");
+    if (root.isConnected) addVehicle(root, designRequest, refresh);
+  };
   if (!cars.length)
-    add(root, "p", "Your workshop has not linked any vehicles yet.");
+    add(root, "p", "Add a vehicle to design your first system.");
   for (const car of cars) {
     const panel = add(root, "section");
     add(panel, "h2", car.nickname || car.name);
@@ -517,6 +532,10 @@ function renderGarage(root, cars) {
       car.audio,
     ].filter(Boolean);
     if (facts.length) add(panel, "p", facts.join(" · "));
+    add(panel, "button", "Design & compare systems →").onclick = async () => {
+      const { openExplorer } = await import("/garage-explorer.mjs");
+      if (panel.isConnected) openExplorer(panel, car.id, designRequest);
+    };
     if (!car.history.length) add(panel, "p", "No orders yet.");
     for (const o of car.history) {
       const line = add(panel, "details");

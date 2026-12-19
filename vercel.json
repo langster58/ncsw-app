@@ -1,4 +1,5 @@
 {
+  "functions": { "api/portal.js": { "includeFiles": "src/lib/packages.ts" } },
   "buildCommand": "npx expo export --platform web",
   "outputDirectory": "dist",
   "framework": null,

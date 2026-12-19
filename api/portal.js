@@ -136,7 +136,7 @@ module.exports = async function handler(req, res) {
       return json(403);
     const login = action === "login",
       logout = action === "logout";
-    if (login || logout || approve) {
+    if (login || logout || approve || (garage && action === "design")) {
       if (
         req.method !== "POST" ||
         req.headers.origin !== "https://" + req.headers.host ||
@@ -222,6 +222,14 @@ module.exports = async function handler(req, res) {
     if (action === "approve") return json(403);
     let doc;
     if (garage) {
+      if (action === "design") {
+        const result = await require("../lib/garage-designs").garageDesign(
+          db,
+          grant.customer,
+          req.body,
+        );
+        return json(result.error ? 400 : 200, result);
+      }
       const record = await garageRecord(get, grant.customer, buildFields);
       const docs = record.vehicles.flatMap((car) =>
         car.history.flatMap((o) => o.installations),

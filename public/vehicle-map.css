@@ -1,0 +1,187 @@
+vehicle-map {
+  display: block;
+  overflow-wrap: anywhere;
+}
+.vmPlan {
+  position: relative;
+  background: #122a40;
+  border-radius: 13px;
+}
+.vmPlan svg {
+  width: 100%;
+  display: block;
+}
+.vmPlan button {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  padding: 0;
+  width: clamp(26px, 3vw, 36px);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  font:
+    600 12px Mono,
+    monospace;
+  color: #123b54;
+  border: 2px solid white;
+  box-shadow: 0 1px 6px #07121877;
+}
+.vmPlan button[aria-pressed="true"],
+.vmPlan button:hover {
+  background: #71efd0;
+  outline: 5px solid #66fbd83d;
+}
+.vmLegend {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 3px;
+  margin: 12px 0;
+}
+.vmLegend button,
+.vmJump,
+.vmRows [data-preview],
+.vmOption {
+  text-align: left;
+  width: 100%;
+  font-size: 13px;
+  border: 1px solid transparent;
+}
+.vmLegend button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px;
+}
+.vmLegend b {
+  font:
+    12px Mono,
+    monospace;
+  color: #087265;
+}
+vehicle-map [aria-pressed="true"]:not(.vmPlan button),
+.vmJump:hover {
+  background: #e5f7f2;
+  border-color: #93d5c6;
+  color: #00594f;
+}
+.vmArea,
+.vmResults {
+  border-top: 1px solid #dce1e6;
+  padding-top: 15px;
+  margin-top: 17px;
+  scroll-margin: 12px;
+}
+.vmArea details {
+  padding: 12px 0;
+  border-bottom: 1px solid #dce1e6;
+}
+.vmArea summary {
+  font-weight: 600;
+}
+.vmOption,
+.vmRows [data-preview],
+.vmJump {
+  border-bottom-color: #dce1e6;
+  border-radius: 5px;
+}
+.vmOption {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 7px;
+}
+.vmOption small,
+.vmRows span,
+.vmJump span {
+  display: block;
+  margin-top: 3px;
+  color: #516376;
+}
+.vmOption b,
+.vmRows strong {
+  color: #00695d;
+  font-size: 12px;
+  flex-shrink: 0;
+}
+.vmRows strong {
+  float: right;
+}
+.vmResults input {
+  width: calc(100% - 125px);
+  margin: 10px 4px 10px 0;
+}
+.vmParts,
+#compare select[data-choice] {
+  width: 100%;
+  margin: 6px 0 12px;
+  font-size: 13px;
+}
+#compare label:has([data-choice]) {
+  display: block;
+  font-size: 13px;
+  text-transform: capitalize;
+  font-weight: 600;
+}
+#compare select[data-choice] {
+  font-weight: 400;
+}
+@media (max-width: 600px) {
+  #content:has(vehicle-map) .box {
+    padding: 10px;
+  }
+  .vmLegend button {
+    font-size: 12px;
+    gap: 4px;
+    padding: 5px;
+  }
+  .vmPlan button {
+    font-size: 10px;
+  }
+  .vmRows strong {
+    float: none;
+    display: block;
+  }
+  .vmOption {
+    flex-wrap: wrap;
+  }
+}
+
+.vmPlan button[data-zone="engine-bay"] {
+  left: 13%;
+  top: 49%;
+}
+.vmPlan button[data-zone="dash"] {
+  left: 29%;
+  top: 51%;
+}
+.vmPlan button[data-zone="dash-top"] {
+  left: 25%;
+  top: 24%;
+}
+.vmPlan button[data-zone="front-doors"] {
+  left: 41%;
+  top: 14%;
+}
+.vmPlan button[data-zone="front-seats"] {
+  left: 44%;
+  top: 65%;
+}
+.vmPlan button[data-zone="rear-cabin"] {
+  left: 62%;
+  top: 38%;
+}
+.vmPlan button[data-zone="trunk"] {
+  left: 80%;
+  top: 48%;
+}
+.vmPlan button[data-zone="truck-bed"] {
+  left: 93%;
+  top: 21%;
+}
+.vmPlan button[data-zone="amp-rack"] {
+  left: 74%;
+  top: 73%;
+}
+.vmPlan button[data-zone="wiring-runs"] {
+  left: 55%;
+  top: 87%;
+}
