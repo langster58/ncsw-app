@@ -12,7 +12,9 @@ const image = (p, lazy = false) =>
     : "";
 function html(rows, p) {
   const title =
-    (p ? p.title : "Car audio installations") +
+    (p
+      ? [p.title, p.category].filter(Boolean).join(" · ")
+      : "Car audio installations") +
     " | North Coast Soundworks · Cleveland, OH";
   const description = p
     ? p.summary.replace(/\s+/g, " ").slice(0, 180)
@@ -39,10 +41,10 @@ function html(rows, p) {
  <body><main><header><a href="/"><img src="/brand/NCSW-wordmark.svg" alt="North Coast Soundworks"></a><a href="/installations">Installation gallery</a></header>
  ${
    p
-     ? `<article><div>${image(p)}</div><section><small>CLEVELAND, OH${p.service ? " &nbsp; / &nbsp; " + esc(p.service) : ""}</small><h1>${esc(p.title)}</h1><p>${esc(p.summary)}</p>
+     ? `<article><div>${image(p)}</div><section><small>CLEVELAND, OH${p.category || p.service ? " &nbsp; / &nbsp; " + esc(p.category || p.service) : ""}</small><h1>${esc(p.title)}</h1><p>${esc(p.summary)}</p>
  <a class="ask" href="/enquire?work=${p.slug}">Ask about this installation →</a></section></article>
  ${p.video ? `<h2>Workshop video</h2><video controls playsinline preload="metadata" aria-label="${esc(p.title)}" src="${p.video}"></video>` : ""}`
-     : `<h1>Car audio installations</h1><p>From the North Coast Soundworks workshop in Cleveland, Ohio</p><div class="grid">${rows.map((x) => `<a href="${x.path}">${image(x, true)}<h2>${esc(x.title)} →</h2></a>`).join("") || "No installations are currently on display."}</div>`
+     : `<h1>Car audio installations</h1><p>From the North Coast Soundworks workshop in Cleveland, Ohio</p><div class="grid">${rows.map((x) => `<a href="${x.path}">${image(x, true)}${x.category ? "<small>" + esc(x.category) + "</small>" : ""}<h2>${esc(x.title)} →</h2></a>`).join("") || "No installations are currently on display."}</div>`
  }
  <footer><a href="/packages">Explore audio packages</a><a href="/enquire">Ask about your vehicle</a></footer></main></body></html>`;
 }

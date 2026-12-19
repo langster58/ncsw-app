@@ -4,6 +4,9 @@
   "framework": null,
   "cleanUrls": true,
   "trailingSlash": false,
+  "redirects": [
+    { "source": "/installations/audiofrog-a-pillar-fabrication", "destination": "/installations/post-mount", "permanent": true }
+  ],
   "rewrites": [
     { "source": "/sitemap.xml", "destination": "/api/installations?view=map" },
     { "source": "/installations", "destination": "/api/installations?view=list" },

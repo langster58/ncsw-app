@@ -1770,11 +1770,8 @@ export type TweeterOption = { slug: string; title: string; price: number; includ
 
 const hasSpot = (v: string | null | undefined) => v != null && v !== '' && v.toLowerCase() !== 'none'
 
-/** Tweeter mounting for a car (Brett, 2026-11-27). The base install includes the
- * tweeters on a post or in a factory location, and the only factory locations
- * used are a sail panel or a dash location firing into the windshield (an
- * A-pillar location would mean flush mounting far off axis, so those cars get
- * the post). Custom A-pillars are offered at their own price. */
+/** Post mounting and reuse of a factory opening are distinct methods.
+ * A factory tweeter behind A-pillar trim does not require custom pillars. */
 /** factory_tweeter holds the factory tweeter's location (sail, dash, a-pillar,
  * door), 'yes' when the location is not on file, 'none' when the factory
  * system has no tweeter, or 'varies' when an option within the trim decided it
@@ -1792,12 +1789,13 @@ export async function fetchTweeterOptions(
   vehicle: Pick<Vehicle, 'sail' | 'dash' | 'factory_tweeter'> | null,
   mount: string | null = null,
 ): Promise<TweeterOption[]> {
-  // the budget install: the factory location and nothing else
-  if (mount === 'factory') {
-    const where: Record<string, string> = { sail: 'Sail panel', dash: 'Dash', 'a-pillar': 'A-pillar', door: 'Door' }
-    const spot = where[vehicle?.factory_tweeter ?? '']
-    return [{ slug: 'factory-location', title: spot ? `${spot} (factory location)` : 'Factory location', price: 0, included: true }]
-  }
+  const where: Record<string, string> = { sail: 'Sail panel', dash: 'Dash', 'a-pillar': 'Behind A-pillar trim', door: 'Door' }
+  const location = vehicle?.factory_tweeter
+  const spot = where[location ?? '']
+  const factory = (label?: string): TweeterOption => ({
+    slug: 'factory-location', title: label ? `${label} (factory location)` : 'Factory location', price: 0, included: true,
+  })
+  if (mount === 'factory') return [factory(spot)]
   // The original three services predate publication status. Preserve them
   // while requiring an explicit release for new priced options.
   const rows = await getItems<InstallTypeRow & {status: string}>('install_types', {
@@ -1807,15 +1805,24 @@ export async function fetchTweeterOptions(
   })
   const out: TweeterOption[] = []
   if (!vehicle) out.push({ slug: 'post-mount', title: 'Post mount or factory location', price: 0, included: true })
-  else if (hasSpot(vehicle.sail)) out.push({ slug: 'factory-location', title: 'Sail panel (factory location)', price: 0, included: true })
-  else if (hasSpot(vehicle.dash)) out.push({ slug: 'factory-location', title: 'Dash (factory location)', price: 0, included: true })
-  else out.push({ slug: 'post-mount', title: 'Post mount', price: 0, included: true })
-  const base = rows.find(r => r.slug === out[0].slug)
-  if (base?.title && vehicle && base.slug === 'post-mount') {
-    out[0].title = base.title
+  else {
+    const post = { slug: 'post-mount', title: 'Post mount', price: 0, included: true }
+    // Prefer explicit fitment over a speaker opening inferred from older records.
+    const inferred = !location ? (hasSpot(vehicle.sail) ? 'Sail panel' : hasSpot(vehicle.dash) ? 'Dash' : undefined) : undefined
+    const existing = spot || inferred
+    if (existing && (inferred || location === 'sail' || location === 'dash') && mount !== 'post') out.push(factory(existing), post)
+    else {
+      out.push(post)
+      if (existing) out.push(factory(existing))
+    }
+  }
+  const base = rows.find(r => r.slug === 'post-mount')
+  const postOption = out.find(o => o.slug === 'post-mount')
+  if (base?.title && vehicle && postOption) {
+    postOption.title = base.title
     if (base.price != null && Number(base.price) > 0) {
-      out[0].price = Number(base.price)
-      out[0].included = false
+      postOption.price = Number(base.price)
+      postOption.included = false
     }
   }
   for (const r of rows) {
