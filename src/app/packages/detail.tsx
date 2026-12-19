@@ -441,6 +441,31 @@ export default function PackageDetailScreen() {
   }
 
   const tweeter = tweeterOpts.find((t) => t.slug === tweeterChosen) ?? tweeterOpts[0] ?? null
+  // Match only the selected configuration, including parts inside component sets.
+  const mediaTargets: string[] = []
+  function target(collection: string, id?: string | number | null) {
+    if (id != null && id !== '') mediaTargets.push(collection + '/' + id)
+  }
+  for (const c of shown) {
+    target(c.collection, c.slug)
+    if (c.collection === 'component_sets') {
+      const set = c.row as {midbass_slug?: string; tweeter_slug?: string} | null
+      target('midbass_drivers', set?.midbass_slug)
+      target('tweeters', set?.tweeter_slug)
+    }
+  }
+  if (!String(pkg?.topology ?? '').startsWith('wideband')) target('install_types', tweeter?.slug)
+  target('install_types', pkg?.base_service)
+  for (const service of option?.services ?? []) target('install_types', service)
+  target('enclosures', option?.slug)
+  if (option?.takesBoxOptions) {
+    target('box_options', materials.find(m => m.label === material)?.id)
+    target('box_options', finishes.find(f => f.label === finish)?.id)
+    if (largeBox) target('box_options', boxOptions.find(b => b.kind === 'large-box-base')?.id)
+  }
+  if (huKind === 'phone') target('accessories', adapterFor(curDsp))
+  if (huOpt && !['factory','phone'].includes(huOpt.kind)) target('head_units', huOpt.slug)
+  target('dash_kits', huOpt?.kit)
   const tweeterN = tweeter ? tweeter.price : 0
   const installedN = partsN != null && baseInstallN != null && subStageN != null ? partsN + baseInstallN + subStageN + tweeterN + huN : null
   // A choice button shows the total the page would show after picking it: that
@@ -893,11 +918,11 @@ export default function PackageDetailScreen() {
                         return t ? `${t.title} · ${t.included ? 'Included' : `+${money(t.price)}`}` : slug
                       }}
                     />
-                    {tweeter && pkg?.tweeter_mount !== 'factory' && <FabricationGallery slug={tweeter.slug} />}
                     <InstallArt slug={tweeter?.slug} title={tweeter?.title ?? ''} />
                   </View>
                 ) : null}
 
+                <FabricationGallery targets={mediaTargets} />
                 {option?.takesBoxOptions && materials.length && finishes.length ? (
                   <View style={{ marginTop: 8 }}>
                     <FilterChipGroup

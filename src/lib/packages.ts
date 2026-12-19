@@ -1111,7 +1111,7 @@ const BASS_ALIGNMENT: Record<string, string> = { 'infinite-baffle': 'true_ib' }
 /** One way the sub stage can be installed in a given car, with its flat price. */
 /** One installation a car can take, at its base price (MDF and the cheapest
  * finish where the customer picks a material and finish). */
-export type InstallOption = { slug: string; title: string; price: number; takesBoxOptions: boolean; largeBox?: boolean }
+export type InstallOption = { slug: string; title: string; price: number; takesBoxOptions: boolean; services?: string[]; largeBox?: boolean }
 
 type SeatFacts = Pick<Vehicle, 'vehicle_category' | 'body_style' | 'rear_seat_fold' | 'rear_seat_ski_pass'> &
   Partial<Pick<Vehicle, 'substage_lane' | 'substage_width_in' | 'substage_depth_in' | 'substage_height_in' | 'rear_seat_lift_in' | 'substage_pockets' |
@@ -1342,7 +1342,7 @@ function installOptions(cat: VariantCatalog, v: VariantRow, vehicle: SeatFacts |
       // the budget versions' own trunk wall mount price (install_types, Brett 2026-12-09)
       const budgetBaffle = slug === 'trunk-ib' && v.trunk_baffle_install ? cat.installTypePrice.get(v.trunk_baffle_install) : undefined
       const enclosurePrice = budgetBaffle ?? Number(e.price)
-      out.push({ slug, title: `${name ?? slug}${boxLift ? ', seat lifted' : ''}`, price: enclosurePrice + boxLift + (large ? largeBoxBaseExtra(cat) : 0), takesBoxOptions, largeBox: large })
+      out.push({ slug, services: [...(boxLift ? ['truck-seat-lift'] : []), ...(budgetBaffle != null && v.trunk_baffle_install ? [v.trunk_baffle_install] : [])], title: `${name ?? slug}${boxLift ? ', seat lifted' : ''}`, price: enclosurePrice + boxLift + (large ? largeBoxBaseExtra(cat) : 0), takesBoxOptions, largeBox: large })
     }
   }
   // the boxes a maker built for this very vehicle
@@ -1442,6 +1442,7 @@ export type PackageDetail = PackageSummary & {
   // the variant's own base install price, else its system's (systems.install_price)
   install_price?: number | null
   tweeter_mount?: string | null
+  base_service?: string | null
 }
 
 /** One variant as a package detail. `sku` is the variant's id. */
@@ -1456,6 +1457,7 @@ export async function fetchPackageBySku(sku: string): Promise<PackageDetail | nu
     ...variantSummary(v, cat, null),
     install_price: baseInstall(cat, v) ?? null,
     tweeter_mount: v.tweeter_mount ?? null,
+    base_service: v.base_install ?? null,
     sub_id: sub?.part_slug ?? null,
     sub_count: sub?.quantity ?? null,
     sub_enclosure_id: null,
@@ -1562,7 +1564,7 @@ export async function fetchSystemChoices(sku: string, vehicle: Vehicle | null): 
  * - radio: replace the radio, only where any radio fits (head_unit_type 'any'),
  *   with the pick for the opening plus the dash kit. */
 export type HeadUnitKind = 'factory' | 'phone' | 'carplay' | 'streaming' | 'radio'
-export type HeadUnitOption = { slug: string; kind: HeadUnitKind; title: string; price: number }
+export type HeadUnitOption = { slug: string; kind: HeadUnitKind; kit?: string; title: string; price: number }
 
 type AccessoryRow = { slug: string; name: string | null; price: number | string | null; category?: string | null }
 type HeadUnitRow = { slug: string; name: string | null; kind: string | null; radio_opening: string | null; for_makes: string | null; price: number | string | null }
@@ -1628,7 +1630,7 @@ export async function fetchHeadUnitOptions(v: Vehicle | null, sku?: number | str
   for (const o of ['double-din', 'single-din'].filter((x) => openings.includes(x))) {
     for (const s of radioSlugs) {
       const r = rows.find((x) => x.slug === s)
-      if (r?.kind === 'radio' && r.radio_opening === o && r.price != null) out.push({ slug: s, kind: 'radio', title: `New head unit: ${r.name ?? s}${noKitNeeded ? '' : ' (with dash kit)'}`, price: Number(r.price) + kit })
+      if (r?.kind === 'radio' && r.radio_opening === o && r.price != null) out.push({ slug: s, kind: 'radio', kit: noKitNeeded ? undefined : v.dash_kit_part?.slug ?? undefined, title: `New head unit: ${r.name ?? s}${noKitNeeded ? '' : ' (with dash kit)'}`, price: Number(r.price) + kit })
     }
   }
   return out
