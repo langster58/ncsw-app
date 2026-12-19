@@ -2,6 +2,7 @@
 const { createHash, randomBytes } = require("node:crypto");
 const { matches } = require("../lib/portal-password");
 const { projection, details, folder } = require("../lib/handover");
+const { quoteRecord } = require("../lib/quote-portal");
 const pattern = /^[a-f0-9]{32}$/;
 const cookie = "__Host-ncsw_build";
 const attempts = new Map();
@@ -51,8 +52,17 @@ async function upstream(path, init = {}) {
 async function get(path) {
   return (await (await upstream(path)).json()).data;
 }
-async function update(id, patch) {
-  await upstream("items/portal_access/" + id + "?fields=id", {
+async function db(method, path, body) {
+  if (method === "GET") return get(path);
+  const result = await upstream(path, {
+    method,
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  if (method !== "DELETE") return (await result.json()).data;
+}
+async function update(table, id, patch) {
+  await upstream("items/" + table + "/" + id + "?fields=id", {
     method: "PATCH",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(patch),
@@ -96,9 +106,14 @@ module.exports = async function handler(req, res) {
     const { action, invite } = req.query;
     if (!pattern.test(String(invite)) || typeof invite !== "string")
       return json(401);
+    const quote = req.query.quote === "1",
+      table = quote ? "quote_access" : "portal_access",
+      approve = quote && action === "approve";
+    if (quote && !["login", "logout", "record", "approve"].includes(action))
+      return json(403);
     const login = action === "login",
       logout = action === "logout";
-    if (login || logout) {
+    if (login || logout || approve) {
       if (
         req.method !== "POST" ||
         req.headers.origin !== "https://" + req.headers.host ||
@@ -116,20 +131,26 @@ module.exports = async function handler(req, res) {
       .find((c) => c.startsWith(cookie + "="))
       ?.slice(cookie.length + 1);
     if (!login && !/^[a-f0-9]{64}$/.test(raw || "")) return json(401);
-    const select = login ? [...fields, "password_hash"] : fields;
-    const [grant] = await get(
-      "items/portal_access?fields=" +
-        select.join(",") +
-        "&limit=1&filter[invite][_eq]=" +
-        invite,
-    );
+    const select = fields.filter((x) => !quote || x !== "build");
+    if (quote) select.push("order_id", "fingerprint");
+    if (login) select.push("password_hash");
+    const lookup = () =>
+      get(
+        "items/" +
+          table +
+          "?fields=" +
+          select.join(",") +
+          "&limit=1&filter[invite][_eq]=" +
+          invite,
+      );
+    const [grant] = await lookup();
     if (!grant?.enabled || !(Date.parse(grant.expires_at) > Date.now()))
       return json(401);
     if (login) {
       if (!(await matches(req.body?.password, grant.password_hash)))
         return json(401);
       const token = randomBytes(32).toString("hex");
-      await update(grant.id, {
+      await update(table, grant.id, {
         session_hash: digest(invite + token),
         session_until: new Date(Date.now() + 1800000).toISOString(),
         last_login: new Date().toISOString(),
@@ -144,9 +165,35 @@ module.exports = async function handler(req, res) {
       return json(401);
     if (logout) {
       session(res, "", 0);
-      await update(grant.id, { session_hash: null, session_until: null });
+      await update(table, grant.id, {
+        session_hash: null,
+        session_until: null,
+      });
       return json(200, { ok: true });
     }
+    if (quote) {
+      if (approve && !/^[a-f0-9]{64}$/.test(req.body?.version || ""))
+        return json(400);
+      const [code, result] = await quoteRecord(
+        db,
+        grant,
+        approve ? req.body.version : undefined,
+        async () => {
+          const [fresh] = await lookup();
+          return (
+            fresh?.enabled &&
+            fresh.id === grant.id &&
+            fresh.order_id === grant.order_id &&
+            fresh.fingerprint === grant.fingerprint &&
+            Date.parse(fresh.expires_at) > Date.now() &&
+            Date.parse(fresh.session_until) > Date.now() &&
+            fresh.session_hash === digest(invite + raw)
+          );
+        },
+      );
+      return json(code, result);
+    }
+    if (action === "approve") return json(403);
     const b = await get(
       "items/build_records/" + grant.build + "?fields=" + buildFields.join(","),
     );

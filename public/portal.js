@@ -1,8 +1,22 @@
 "use strict";
 const $ = (s) => document.querySelector(s);
-const invite = location.hash.slice(1);
+const isQuote = location.hash.startsWith("#q");
+const invite = location.hash.slice(isQuote ? 2 : 1);
+if (isQuote) {
+  $("#login h1").textContent = "Your quote";
+  $("#intro").textContent =
+    "Enter the password shared separately by your installer to review your quote.";
+  $("label[for=password]").textContent = "Quote password";
+  $("#enter").textContent = "Review quote →";
+  $("article small").textContent = "Private quote";
+  document.title = "My quote · North Coast Soundworks";
+}
 const endpoint = (action) =>
-  "/api/portal?invite=" + invite + "&action=" + action;
+  "/api/portal?invite=" +
+  invite +
+  (isQuote ? "&quote=1" : "") +
+  "&action=" +
+  action;
 let timer,
   generation = 0;
 const message = (s) => ($("#message").textContent = s);
@@ -17,6 +31,73 @@ function lock(s = "") {
   $("#password").type = "password";
   $("#show").textContent = "Show";
   message(s);
+}
+function renderQuote(container, q) {
+  const usd = (c) =>
+    (c / 100).toLocaleString("en-US", { style: "currency", currency: "USD" });
+  const total = usd(q.parts + q.install);
+  function add(tag, text) {
+    const node = document.createElement(tag);
+    node.textContent = text;
+    container.append(node);
+    return node;
+  }
+  add("h2", q.vehicle + " · Revision " + q.revision);
+  add("p", q.scope);
+  add("p", "Parts   " + usd(q.parts) + "\nInstallation   " + usd(q.install));
+  add("h2", "Total   " + total);
+  if (q.accepted) {
+    add(
+      "p",
+      "Approved " +
+        new Date(q.accepted).toLocaleString() +
+        ". Your order has been recorded. Contact the workshop about scheduling.",
+    );
+    return;
+  }
+  add(
+    "p",
+    "Approving confirms this work at the total shown. No payment is taken. Reply to your quote email to request changes.",
+  );
+  const button = add("button", "Approve " + total + " & place order");
+  const feedback = add("p", "");
+  feedback.setAttribute("role", "status");
+  button.onclick = async () => {
+    if (
+      !confirm(
+        "Approve quote #" +
+          q.order +
+          ", revision " +
+          q.revision +
+          ", for " +
+          total +
+          " and place your order?",
+      )
+    )
+      return;
+    const current = ++generation;
+    clearTimeout(timer);
+    button.disabled = true;
+    feedback.textContent = "Recording approval…";
+    try {
+      const response = await request("approve", { version: q.version });
+      if (current !== generation) return;
+      if (response.status === 401)
+        return lock("Sign in again to check the order.");
+      if (response.status === 403 || response.status === 409)
+        return lock(
+          "This quote changed or was withdrawn. Ask for the latest link.",
+        );
+      if (!response.ok) throw Error();
+      await refresh();
+    } catch {
+      if (current === generation) {
+        feedback.textContent =
+          "Approval unconfirmed. Refresh to check your order before trying again.";
+        timer = setTimeout(() => refresh(), 30000);
+      }
+    }
+  };
 }
 function render(doc) {
   const text = document.createElement("div"),
@@ -45,6 +126,7 @@ function render(doc) {
       text.append(section);
     }
   }
+  if (doc.quote) renderQuote(text, doc.quote);
   $("#content").replaceChildren(
     ...[text, media].filter((el) => el.children.length),
   );
