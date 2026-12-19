@@ -16,6 +16,11 @@ const fields = [
   "session_hash",
 ];
 const buildFields = [
+  "report_copy",
+  "related_order.id",
+  "related_order.customer",
+  "related_order.garage_car.id",
+  "related_order.garage_car.customer",
   "customer_sections",
   "held_photo",
   "held_video",
