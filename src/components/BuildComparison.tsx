@@ -3,6 +3,7 @@ import { View, Text, Pressable } from "react-native";
 import { fonts, colors } from "@/ui";
 import { endpoint } from "@/lib/builder";
 import {
+  acousticBase,
   fetchPackageBySku,
   fetchInstallOptions,
   fetchTweeterOptions,
@@ -77,7 +78,9 @@ async function standard(p: Props): Promise<Build | null> {
   const pkg = await fetchPackageBySku(reference);
   if (
     !pkg ||
-    pkg.system !== current.pkg.system ||
+    !p.design ||
+    acousticBase(vehicle.installation?.profiles, pkg) !== p.design ||
+    acousticBase(vehicle.installation?.profiles, current.pkg) !== p.design ||
     pkg.price_total == null ||
     pkg.install_price == null
   )
@@ -283,7 +286,7 @@ export function BuildComparison(p: Props) {
       </Text>
       <Text style={style}>
         {!design
-          ? "NCSW has not designated a reference version for this system yet."
+          ? "NCSW has not selected a base system for this acoustic topology yet."
           : !reference
             ? "Reference version " +
               design +
@@ -302,7 +305,7 @@ export function BuildComparison(p: Props) {
                   " with standard equipment and a compatible processor."}
       </Text>
       <View style={{ flexDirection: "row", gap: 10 }}>
-        {["Your build", ...(ref ? ["NCSW reference"] : [])].map((t) => (
+        {["Your build", ...(ref ? ["NCSW base system"] : [])].map((t) => (
           <Text key={t} style={{ ...style, flex: 1, fontWeight: "700" }}>
             {t}
           </Text>

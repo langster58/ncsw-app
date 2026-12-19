@@ -68,7 +68,17 @@ export async function fetchModels(year: string, make: string): Promise<string[]>
 // same year, so the picker filters on the name. `powertrain` separates rows
 // whose install envelope differs by engine (Maverick hybrid vs EcoBoost: the
 // hybrid battery takes one under-seat pocket) and the PHEV/EV twins of a trim.
-export type BuilderSettings = Record<string,{front?:string; cargo?:string; change?:string; finish?:string; reference?:number|null}>
+export type BuilderSettings = Record<string,{front?:string; cargo?:string; change?:string; finish?:string; reference?:number|null; systems?:number[]; alignment?:string}>
+
+/** The front sub count is a variant. Rear alignment is part of the design. */
+export function acousticBase(profiles:BuilderSettings | undefined, pkg:PackageSummary) {
+  if (!profiles || !pkg.system || !pkg.bass_alignment) return null
+  const alignment = pkg.bass_alignment === 'true_ib' ? 'infinite-baffle' : pkg.bass_alignment
+  const matches = Object.entries(profiles).filter(([target, row]) =>
+    target.startsWith('topologies/') && row.alignment === alignment && row.systems?.includes(pkg.system!)
+  )
+  return matches.length === 1 ? matches[0][1].reference ?? null : null
+}
 export type Vehicle = {
   installation?: {filters:string[]; profiles:BuilderSettings}
   vehicle_id: string

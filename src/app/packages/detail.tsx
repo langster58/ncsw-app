@@ -32,6 +32,7 @@ import {
   type PackageSummary,
 
   fetchInstallationRows,
+  acousticBase,
   fetchPackageBySku,
   fetchInstallOptions,
   fetchBoxOptions,
@@ -276,8 +277,8 @@ export default function PackageDetailScreen() {
         if (!live) return
         if (!offered.some((o) => o.sku === sku && o.price_installed != null)) { setState('notoffered'); return }
         const p=found
-        const reference=profiles['systems/'+p.system]?.reference
-        setReferenceRows(reference ? offered.filter(x=>x.system===p.system&&x.price_installed!=null&&Math.floor((Number(x.sku)-100000)/100)===reference):[])
+        const reference=acousticBase(profiles,p)
+        setReferenceRows(reference ? offered.filter(x=>x.price_installed!=null&&Math.floor((Number(x.sku)-100000)/100)===reference&&acousticBase(profiles,x)===reference):[])
         setPkg(p); setVehicle(v); setInstall(inst)
         const opts = await fetchInstallOptions(sku, v).catch(() => [] as InstallOption[])
         if (!live) return
@@ -726,7 +727,7 @@ export default function PackageDetailScreen() {
                 {answers&&<Link href={trimHref(answers)+filterKey}>Installation filters{filters.length?' ('+filters.length+')':''} · Change vehicle requirements →</Link>}
                 {vehicle&&option&&huOpt&&installedN!=null&&partsN!=null&&subStageN!=null&&
                 <BuildComparison current={{pkg,parts:shown,option,mount:tweeter??undefined,source:huOpt,box:option.takesBoxOptions?[String(materials.find(x=>x.label===material)?.id||''),String(finishes.find(x=>x.label===finish)?.id||'')]:['',''],total:installedN,partsPrice:partsN,boxPrice:subStageN,sourcePrice:huN,adapter:huKind==='phone'?adapterFor(curDsp)||'':''}}
-                  vehicle={vehicle} fit={sysFit?.id||''} dsps={dspRows} prices={accPrices} design={vehicle.installation?.profiles['systems/'+pkg.system]?.reference||null} reference={referenceSku} />}
+                  vehicle={vehicle} fit={sysFit?.id||''} dsps={dspRows} prices={accPrices} design={acousticBase(vehicle.installation?.profiles,pkg)} reference={referenceSku} />}
                 {cells.length > 0 ? (
                   <View style={{ marginTop: stripTop as any }}>
                     <Text style={{ fontFamily: fonts.body, fontWeight: '600', fontSize: metaSize as any, color: colors.gray, marginBottom: 12 } as any}>
