@@ -536,6 +536,25 @@ function renderGarage(root, cars) {
       const { openExplorer } = await import("/garage-explorer.mjs");
       if (panel.isConnected) openExplorer(panel, car.id, designRequest);
     };
+    if (car.pillarCapture) {
+      const box = add(panel, "details");
+      box.open = true;
+      add(box, "summary", "A-pillar photos & your installation preview");
+      const mount = add(box, "div");
+      let opened = false;
+      box.ontoggle = async () => {
+        if (box.open && !opened) {
+          opened = true;
+          try {
+            const { openCapture } = await import("/garage-capture.mjs");
+            if (mount.isConnected) await openCapture(mount, car.id, request);
+          } catch {
+            opened = false;
+            mount.textContent = "Reopen to retry.";
+          }
+        }
+      };
+    }
     if (!car.history.length) add(panel, "p", "No orders yet.");
     for (const o of car.history) {
       const line = add(panel, "details");
