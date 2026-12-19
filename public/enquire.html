@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Ask about your vehicle · North Coast Soundworks</title>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        background: #f4f5f6;
+        color: #18212b;
+        font: 16px/1.5 system-ui;
+      }
+      main {
+        max-width: 640px;
+        margin: auto;
+        padding: 36px 22px;
+      }
+      h1 {
+        font-size: clamp(32px, 6vw, 50px);
+        letter-spacing: -0.05em;
+        line-height: 1.04;
+      }
+      a {
+        color: inherit;
+      }
+      form {
+        background: white;
+        padding: clamp(16px, 4vw, 32px);
+        border-radius: 16px;
+      }
+      label {
+        display: block;
+        font-weight: 600;
+        margin-bottom: 20px;
+      }
+      input,
+      textarea,
+      button {
+        display: block;
+        width: 100%;
+        margin-top: 6px;
+        border: 1px solid #bac4cb;
+        border-radius: 8px;
+        padding: 12px;
+        color: inherit;
+        font: 400 16px system-ui;
+      }
+      button {
+        color: white;
+        background: #076fc2;
+        font-weight: 600;
+        cursor: pointer;
+      }
+      small {
+        display: block;
+        color: #52616b;
+        margin: 12px 0;
+      }
+      #result {
+        font-weight: 600;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <a href="/">← North Coast Soundworks</a>
+      <h1>What would you like to hear in your car?</h1>
+      <p>
+        We’re preparing to open in the Cleveland area. Tell us about your
+        project and how to reach you.
+      </p>
+      <form>
+        <label
+          >Year, make and model<input
+            name="vehicle"
+            required
+            maxlength="120"
+            placeholder="2014 Chevrolet Camaro"
+        /></label>
+        <label
+          >What are you planning?<textarea
+            name="message"
+            required
+            maxlength="800"
+            rows="4"
+            placeholder="A custom A-pillar tweeter mount, a two-way system…"
+          ></textarea>
+        </label>
+        <label
+          >Email or phone<input name="contact" required maxlength="160"
+        /></label>
+        <label hidden
+          >Leave empty<input name="company" tabindex="-1" autocomplete="off"
+        /></label>
+        <label id="phrase" hidden style="display: none"
+          >What did you search for on Google? (optional)<input
+            name="phrase"
+            maxlength="120"
+        /></label>
+        <small
+          >We use your contact details to respond. For visits from Google, we
+          also save the first page you visited and any search words you choose
+          to share.</small
+        >
+        <button>Send enquiry</button>
+      </form>
+      <p id="result" role="status"></p>
+    </main>
+    <script src="/search-entry.js"></script>
+    <script src="/enquire.js"></script>
+  </body>
+</html>

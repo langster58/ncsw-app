@@ -32,6 +32,7 @@ const COLS: Col[] = [
   {
     h: 'Shop',
     links: [
+      ['Ask about your vehicle', '/enquire'],
       ['Demo cars', '/#demo-cars'],
       ['Location and hours', '/#location'],
       ...(call ? ([[`${callLabel} ${SITE.phoneDisplay ?? ''}`.trim(), call]] as FooterItem[]) : []),
