@@ -144,7 +144,7 @@ export async function openCapture(root, car, request) {
       );
     if (row.views.context) {
       const div = el(content, "div");
-      el(div, "strong", "Your BMW · PRV + Eminence concept");
+      el(div, "strong", "Your BMW · Stack Fab · PRV + Eminence");
       try {
         await portrait(
           div,

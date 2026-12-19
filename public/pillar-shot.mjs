@@ -82,7 +82,7 @@ export async function portrait(root, photo, initial, side, editable = false) {
       c.fillStyle = "white";
       c.font = "600 " + extent * 0.027 + "px system-ui";
       c.fillText(
-        "NCSW     /     A03     •     CONCEPT",
+        "NCSW     /     STACK FAB     •     CONCEPT",
         ox + extent * 0.05,
         oy + extent * 0.94,
       );
