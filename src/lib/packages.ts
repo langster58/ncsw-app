@@ -1121,7 +1121,7 @@ const BASS_ALIGNMENT: Record<string, string> = { 'infinite-baffle': 'true_ib' }
 /** One way the sub stage can be installed in a given car, with its flat price. */
 /** One installation a car can take, at its base price (MDF and the cheapest
  * finish where the customer picks a material and finish). */
-export type InstallOption = { slug: string; title: string; price: number; takesBoxOptions: boolean; services?: string[]; largeBox?: boolean }
+export type InstallOption = { place?: string; slug: string; title: string; price: number; takesBoxOptions: boolean; services?: string[]; largeBox?: boolean }
 
 type SeatFacts = Pick<Vehicle, 'vehicle_category' | 'body_style' | 'rear_seat_fold' | 'rear_seat_ski_pass'> &
   Partial<Pick<Vehicle, 'installation' | 'substage_lane' | 'substage_width_in' | 'substage_depth_in' | 'substage_height_in' | 'rear_seat_lift_in' | 'substage_pockets' |
@@ -1382,7 +1382,7 @@ function installOptions(cat: VariantCatalog, v: VariantRow, vehicle: SeatFacts |
       // the budget versions' own trunk wall mount price (install_types, Brett 2026-12-09)
       const budgetBaffle = slug === 'trunk-ib' && v.trunk_baffle_install ? cat.installTypePrice.get(v.trunk_baffle_install) : undefined
       const enclosurePrice = budgetBaffle ?? Number(e.price)
-      out.push({ slug, services: [...(boxLift ? ['truck-seat-lift'] : []), ...(budgetBaffle != null && v.trunk_baffle_install ? [v.trunk_baffle_install] : [])], title: `${name ?? slug}${boxLift ? ', seat lifted' : ''}`, price: enclosurePrice + boxLift + (large ? largeBoxBaseExtra(cat) : 0), takesBoxOptions, largeBox: large })
+      out.push({ slug:e.slug, place:slug, services: [...(boxLift ? ['truck-seat-lift'] : []), ...(budgetBaffle != null && v.trunk_baffle_install ? [v.trunk_baffle_install] : [])], title: `${name ?? slug}${boxLift ? ', seat lifted' : ''}`, price: enclosurePrice + boxLift + (large ? largeBoxBaseExtra(cat) : 0), takesBoxOptions, largeBox: large })
     }
   }
   // the boxes a maker built for this very vehicle
