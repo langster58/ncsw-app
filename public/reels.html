@@ -1,0 +1,234 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="referrer" content="no-referrer" />
+    <meta name="robots" content="noindex" />
+    <title>Workshop Reels · North Coast Soundworks</title>
+    <style>
+      @font-face {
+        font-family: Inter;
+        src: url(/fonts/Inter-Variable.woff2);
+      }
+      @font-face {
+        font-family: Creato;
+        src: url(/fonts/CreatoDisplay-Bold.woff2);
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        background: #f5f7f9;
+        color: #101e2b;
+        font:
+          16px/1.5 Inter,
+          Arial,
+          sans-serif;
+        margin: 0;
+      }
+      header,
+      main,
+      footer {
+        width: min(94%, 820px);
+        margin: auto;
+      }
+      header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        border-bottom: 1px solid #dbe2ea;
+        padding: 22px 0;
+      }
+      header img {
+        display: block;
+        width: 108px;
+      }
+      a {
+        color: #075d9c;
+        text-decoration: none;
+      }
+      a:hover {
+        text-decoration: underline;
+      }
+      header a:last-child {
+        font-size: 13px;
+        font-weight: 600;
+      }
+      h1,
+      h2 {
+        font-family: Creato, Arial, sans-serif;
+        letter-spacing: -0.035em;
+        line-height: 1.05;
+      }
+      h1 {
+        font-size: clamp(38px, 6vw, 58px);
+        margin: 30px 0 10px;
+      }
+      p,
+      footer {
+        color: #526172;
+      }
+      p {
+        margin: 0 0 24px;
+      }
+      article {
+        display: grid;
+        grid-template-columns: 43% 1fr;
+        background: #fff;
+        border: 1px solid #dce3e8;
+        border-radius: 20px;
+        overflow: hidden;
+        margin-bottom: 20px;
+      }
+      figure {
+        position: relative;
+        margin: 0;
+        min-height: 270px;
+        background: #172635;
+      }
+      figure img {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+      }
+      figcaption {
+        position: absolute;
+        bottom: 10px;
+        left: 12px;
+        background: #101820bb;
+        color: white;
+        font-size: 11px;
+        padding: 3px 7px;
+        border-radius: 5px;
+      }
+      section {
+        padding: clamp(18px, 4vw, 36px);
+        display: flex;
+        flex-direction: column;
+        align-items: start;
+        justify-content: center;
+      }
+      small {
+        font-size: 12px;
+        color: #475e72;
+        letter-spacing: 0.04em;
+        font-weight: 600;
+      }
+      h2 {
+        font-size: clamp(28px, 4vw, 38px);
+        margin: 14px 0 24px;
+        overflow-wrap: anywhere;
+      }
+      .ask,
+      button {
+        border: 0;
+        background: #056bb8;
+        color: #fff;
+        text-align: center;
+        font:
+          600 16px Inter,
+          Arial;
+        padding: 15px 19px;
+        border-radius: 10px;
+        cursor: pointer;
+      }
+      .watch {
+        font-size: 14px;
+        margin-top: 15px;
+      }
+      footer {
+        padding: 16px 0 36px;
+        font-size: 13px;
+      }
+      #more {
+        margin: 0 auto;
+        display: block;
+      }
+      #more[hidden],
+      #notice:empty {
+        display: none;
+      }
+      @media (max-width: 600px) {
+        header,
+        main,
+        footer {
+          width: 90%;
+        }
+        header {
+          padding: 15px 0;
+        }
+        header img {
+          width: 86px;
+        }
+        header a:last-child {
+          font-size: 12px;
+        }
+        article {
+          display: block;
+        }
+        figure {
+          min-height: 0;
+          aspect-ratio: 1.45;
+        }
+        section {
+          align-items: stretch;
+          padding: 20px;
+        }
+        .watch {
+          text-align: center;
+        }
+        h2 {
+          margin: 10px 0 18px;
+        }
+        h1 {
+          margin-top: 24px;
+        }
+        p {
+          font-size: 15px;
+          margin-bottom: 18px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <a href="/"
+        ><img src="/brand/NCSW-wordmark.svg" alt="North Coast Soundworks" /></a
+      ><a href="https://www.instagram.com/northcoastsoundworks/"
+        >@northcoastsoundworks ↗</a
+      >
+    </header>
+    <main>
+      <h1>Workshop Reels</h1>
+      <p>
+        Find the video you saw on Instagram and ask about a similar installation
+        for your car.
+      </p>
+      <div id="cards"></div>
+      <p id="notice" role="status">Loading the latest work…</p>
+      <button type="button" id="more" hidden>Show older Reels</button>
+      <template id="card">
+        <article>
+          <figure>
+            <img alt="" />
+            <figcaption>Enhanced photograph</figcaption>
+          </figure>
+          <section>
+            <small></small>
+            <h2></h2>
+            <a class="ask">Ask about this build →</a
+            ><a class="watch">Watch on Instagram ↗</a>
+          </section>
+        </article>
+      </template>
+    </main>
+    <footer>
+      We count visits and enquiries for the build you select.
+      <a href="/">Explore North Coast Soundworks →</a>
+    </footer>
+    <script src="/reel-list.js" defer></script>
+  </body>
+</html>
