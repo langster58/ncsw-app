@@ -28,8 +28,11 @@ const buildFields = [
   "example.video",
 ];
 async function upstream(path, init = {}) {
-  const origin =
-    process.env.DIRECTUS_URL || process.env.EXPO_PUBLIC_DIRECTUS_URL;
+  const origin = (
+    process.env.DIRECTUS_URL ||
+    process.env.EXPO_PUBLIC_DIRECTUS_URL ||
+    ""
+  ).trim();
   if (!origin || !process.env.DIRECTUS_TOKEN)
     throw Error("Missing configuration");
   const result = await fetch(origin.replace(/\/$/, "") + "/" + path, {
@@ -38,7 +41,7 @@ async function upstream(path, init = {}) {
     cache: "no-store",
     signal: AbortSignal.timeout(15000),
     headers: {
-      Authorization: "Bearer " + process.env.DIRECTUS_TOKEN,
+      Authorization: "Bearer " + process.env.DIRECTUS_TOKEN.trim(),
       ...init.headers,
     },
   });
@@ -196,7 +199,18 @@ module.exports = async function handler(req, res) {
       "Portal request failed",
       /^Upstream \d+$/.test(err.message) ? err.message : "Service unavailable",
     );
-    if (!res.headersSent) return json(503);
+    if (!res.headersSent) {
+      // Support references distinguish deployment issues without returning upstream data.
+      const reference =
+        {
+          "Missing configuration": "P01",
+          "Upstream 401": "P02",
+          "Upstream 403": "P03",
+          "Upstream 400": "P04",
+          "Upstream 404": "P05",
+        }[err.message] || (err.name === "TypeError" ? "P06" : "P07");
+      return json(503, { reference });
+    }
     res.end();
   }
 };
