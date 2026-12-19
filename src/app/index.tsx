@@ -68,6 +68,7 @@ export default function HomeScreen() {
     <>
       <Head>
         <title>{TITLE}</title>
+        <meta name="google-site-verification" content="QEoePVewYB3OdZaRfGxB46xBSh7UybsZFyBsXwkKHAo" />
         <meta name="description" content={SITE.description} />
         <link rel="canonical" href={`${SITE.url}/`} />
         <meta property="og:type" content="website" />
