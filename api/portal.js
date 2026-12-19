@@ -1,3 +1,4 @@
+const { garageRecord } = require("../lib/garage");
 // No caller-supplied Directus paths, file identifiers, fields or filters.
 const { createHash, randomBytes } = require("node:crypto");
 const { matches } = require("../lib/portal-password");
@@ -111,8 +112,14 @@ module.exports = async function handler(req, res) {
     const { action, invite } = req.query;
     if (!pattern.test(String(invite)) || typeof invite !== "string")
       return json(401);
+    const garage = req.query.garage === "1";
+    if (garage && req.query.quote === "1") return json(403);
     const quote = req.query.quote === "1",
-      table = quote ? "quote_access" : "portal_access",
+      table = garage
+        ? "garage_access"
+        : quote
+          ? "quote_access"
+          : "portal_access",
       approve =
         quote && ["approve", "appointment", "destination"].includes(action);
     if (
@@ -147,7 +154,8 @@ module.exports = async function handler(req, res) {
       .find((c) => c.startsWith(cookie + "="))
       ?.slice(cookie.length + 1);
     if (!login && !/^[a-f0-9]{64}$/.test(raw || "")) return json(401);
-    const select = fields.filter((x) => !quote || x !== "build");
+    const select = fields.filter((x) => (!garage && !quote) || x !== "build");
+    if (garage) select.push("customer");
     if (quote) select.push("order_id", "fingerprint");
     if (login) select.push("password_hash");
     const lookup = () =>
@@ -212,17 +220,36 @@ module.exports = async function handler(req, res) {
       return json(code, result);
     }
     if (action === "approve") return json(403);
-    const b = await get(
-      "items/build_records/" + grant.build + "?fields=" + buildFields.join(","),
-    );
-    const e = b.example;
-    if (!e || !["draft", "published"].includes(e.status)) return json(403);
-    const doc = projection({
-      b,
-      e,
-      photo: e.hero_image || b.held_photo,
-      video: e.video || b.held_video,
-    });
+    let doc;
+    if (garage) {
+      const record = await garageRecord(get, grant.customer, buildFields);
+      const docs = record.vehicles.flatMap((car) =>
+        car.history.flatMap((o) => o.installations),
+      );
+      if (action === "record") {
+        for (const d of docs)
+          for (const section of d.sections)
+            if (["photo", "video"].includes(section.key)) delete section.value;
+        return json(200, record);
+      }
+      doc = docs.find((d) => d.id === req.query.build);
+      if (!doc) return json(403);
+    } else {
+      const b = await get(
+        "items/build_records/" +
+          grant.build +
+          "?fields=" +
+          buildFields.join(","),
+      );
+      const e = b.example;
+      if (!e || !["draft", "published"].includes(e.status)) return json(403);
+      doc = projection({
+        b,
+        e,
+        photo: e.hero_image || b.held_photo,
+        video: e.video || b.held_video,
+      });
+    }
     if (!doc.sections.length) return json(403);
     if (action === "record") {
       for (const section of doc.sections)

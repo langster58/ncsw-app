@@ -1,7 +1,16 @@
 "use strict";
 const $ = (s) => document.querySelector(s);
 const isQuote = location.hash.startsWith("#q");
-const invite = location.hash.slice(isQuote ? 2 : 1);
+const isGarage = location.hash.startsWith("#g");
+const invite = location.hash.slice(isQuote || isGarage ? 2 : 1);
+if (isGarage) {
+  $("#login h1").textContent = "Your Garage";
+  $("#intro").textContent =
+    "Use the password shared by your installer to view your vehicles and service history.";
+  $("#enter").textContent = "Open my Garage →";
+  $("article small").textContent = "Customer Garage";
+  document.title = "My Garage · North Coast Soundworks";
+}
 if (isQuote) {
   $("#login h1").textContent = "Your quote";
   $("#intro").textContent =
@@ -14,7 +23,7 @@ if (isQuote) {
 const endpoint = (action) =>
   "/api/portal?invite=" +
   invite +
-  (isQuote ? "&quote=1" : "") +
+  (isGarage ? "&garage=1" : isQuote ? "&quote=1" : "") +
   "&action=" +
   action;
 let timer,
@@ -380,6 +389,7 @@ function render(doc) {
       text.append(section);
     }
   }
+  if (doc.vehicles) renderGarage(text, doc.vehicles);
   if (doc.quote) renderQuote(text, doc.quote);
   $("#content").replaceChildren(
     ...[text, media].filter((el) => el.children.length),
@@ -484,3 +494,68 @@ if (/^[0-9a-f]{32}$/.test(invite)) {
 } else
   $("#intro").textContent =
     "Open the private installation link provided by North Coast Soundworks. Contact your installer if you need a replacement.";
+
+function renderGarage(root, cars) {
+  root.className = "garage";
+  function add(parent, tag, text) {
+    const el = document.createElement(tag);
+    if (text != null) el.textContent = text;
+    parent.append(el);
+    return el;
+  }
+  if (!cars.length)
+    add(root, "p", "Your workshop has not linked any vehicles yet.");
+  for (const car of cars) {
+    const panel = add(root, "section");
+    add(panel, "h2", car.nickname || car.name);
+    if (car.nickname) add(panel, "p", car.name);
+    const facts = [
+      car.vin && "VIN ending " + car.vin,
+      car.mileage != null
+        ? Number(car.mileage).toLocaleString("en-US") + " mi"
+        : "",
+      car.audio,
+    ].filter(Boolean);
+    if (facts.length) add(panel, "p", facts.join(" · "));
+    if (!car.history.length) add(panel, "p", "No orders yet.");
+    for (const o of car.history) {
+      const line = add(panel, "details");
+      line.open = car.history.length === 1;
+      add(
+        line,
+        "summary",
+        [
+          "Order #" + o.id,
+          (o.status || "").replaceAll("_", " "),
+          o.completed?.slice(0, 10) || o.install?.slice(0, 10),
+        ]
+          .filter(Boolean)
+          .join(" · "),
+      );
+      if (o.scope) add(line, "p", o.scope);
+      else if (o.service || o.system || o.set)
+        add(line, "p", o.service || o.set || "System version " + o.system);
+      if (o.warranty)
+        add(line, "p", "Warranty start · " + o.warranty.slice(0, 10));
+      for (const doc of o.installations) {
+        add(line, "h3", doc.title);
+        for (const s of doc.sections) {
+          add(line, "strong", s.label);
+          if (s.key !== "photo" && s.key !== "video") {
+            add(line, "p", s.value);
+            continue;
+          }
+          const el = add(line, s.key === "photo" ? "img" : "video");
+          if (s.key === "photo") {
+            el.alt = s.label;
+            el.loading = "lazy";
+          } else {
+            el.controls = true;
+            el.preload = "none";
+          }
+          el.src = endpoint(s.key) + "&build=" + encodeURIComponent(doc.id);
+        }
+      }
+    }
+  }
+}
