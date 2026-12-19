@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="robots" content="noindex,nofollow" />
+    <meta name="referrer" content="no-referrer" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'"
+    />
+    <title>My installation · North Coast Soundworks</title>
+    <link rel="stylesheet" href="/portal.css" />
+    <script defer src="/portal.js"></script>
+  </head>
+  <body>
+    <header>
+      <a href="/"
+        ><img
+          width="118"
+          src="/brand/NCSW-wordmark.svg"
+          alt="North Coast Soundworks" /></a
+      ><span>Customer portal</span><button id="exit" hidden>Sign out</button>
+    </header>
+    <main>
+      <section id="gate">
+        <div class="plate" aria-hidden="true">
+          <div class="speaker"></div>
+          <span>North Coast Soundworks</span>
+        </div>
+        <form id="login" method="post">
+          <small>Private access</small>
+          <h1>Your installation</h1>
+          <p id="intro">
+            Use the link and password from your installer to open your build
+            record.
+          </p>
+          <div id="credentials" hidden>
+            <label for="password">Build password</label>
+            <div class="input">
+              <input
+                autocomplete="current-password"
+                id="password"
+                type="password"
+                required
+                maxlength="64"
+                spellcheck="false"
+                autocapitalize="off"
+              /><button type="button" id="show">Show</button>
+            </div>
+            <button id="enter">Open my record <span>→</span></button>
+          </div>
+          <p id="message" role="status"></p>
+        </form>
+      </section>
+      <article hidden>
+        <small>Installation record</small>
+        <h1 id="title"></h1>
+        <div class="tools">
+          <button id="print">Print / Save PDF</button
+          ><button id="refresh">Refresh</button><span>Private copy</span>
+        </div>
+        <div id="content"></div>
+      </article>
+    </main>
+    <footer>
+      North Coast Soundworks <span>Sign out on shared devices.</span>
+    </footer>
+  </body>
+</html>
