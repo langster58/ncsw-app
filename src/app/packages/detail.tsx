@@ -1,3 +1,5 @@
+import {BuildComparison} from '@/components/BuildComparison'
+import {settings,parseFilters,filterQuery} from '@/lib/builder'
 import { FabricationGallery } from '@/components/FabricationGallery'
 import React, { useEffect, useState } from 'react'
 import { ActivityIndicator, Platform, ScrollView, Text, View } from 'react-native'
@@ -27,8 +29,8 @@ import { Footer } from '@/components/Footer'
 import { Breadcrumb } from '@/components/Breadcrumb'
 import { Band, PdpSection, PhotoSlot, SysRow, useVal } from '@/components/PdpBlocks'
 import {
-  dspForSystem,
-  fetchDspPrices,
+  type PackageSummary,
+
   fetchInstallationRows,
   fetchPackageBySku,
   fetchInstallOptions,
@@ -181,8 +183,11 @@ const AMP_PARAM: Record<AmpJob, string> = { door: 'da', front_sub: 'fa', sub: 's
 const AMP_ROLE: Record<AmpJob, string> = { door: 'Front amplification', front_sub: 'Front sub amplification', sub: 'Sub amplification' }
 
 export default function PackageDetailScreen() {
-  const params = useLocalSearchParams<{ sku?: string; vid?: string; sys?: string; hu?: string; ad?: string; rm?: string; seat?: string; tw?: string; da?: string; fa?: string; sa?: string }>()
+  const params = useLocalSearchParams<{ install?:string; sku?: string; vid?: string; sys?: string; hu?: string; ad?: string; rm?: string; seat?: string; tw?: string; da?: string; fa?: string; sa?: string }>()
   const sku = typeof params.sku === 'string' ? params.sku : ''
+  const filters=parseFilters(params.install)
+  const filterKey=filterQuery(filters)
+  const [referenceRows,setReferenceRows]=useState<PackageSummary[]>([])
   const vid = typeof params.vid === 'string' ? params.vid : ''
   // The car's factory system, when the owner has said which: it decides the DSP.
   const sys = typeof params.sys === 'string' ? params.sys : ''
@@ -210,7 +215,7 @@ export default function PackageDetailScreen() {
   const [finish, setFinish] = useState('')
   const [tweeterOpts, setTweeterOpts] = useState<TweeterOption[]>([])
   const [tweeterChosen, setTweeterChosen] = useState('')
-  const [choices, setChoices] = useState<{ front: SystemChoice[]; frontSub: SystemChoice[]; bass: SystemChoice[]; dsp: (SystemChoice & { dsp: string | null })[] }>({ front: [], frontSub: [], bass: [], dsp: [] })
+  const [allChoices, setChoices] = useState<{ front: SystemChoice[]; frontSub: SystemChoice[]; bass: SystemChoice[]; dsp: (SystemChoice & { dsp: string | null })[] }>({ front: [], frontSub: [], bass: [], dsp: [] })
   const [huOpts, setHuOpts] = useState<HeadUnitOption[]>([])
   const [hu, setHu] = useState(typeof params.hu === 'string' ? params.hu : 'factory')
   const [adapter, setAdapter] = useState(typeof params.ad === 'string' ? params.ad : '')
@@ -224,7 +229,7 @@ export default function PackageDetailScreen() {
   // render rather than set inside the effect, so the previous package's content
   // is never committed under the new URL. The first render deliberately does not
   // fire: it has to match the statically rendered HTML, which has no query string.
-  const reqKey = `${sku}|${vid}|${sys}|${seat}|${twParam}`
+  const reqKey = `${sku}|${vid}|${sys}|${seat}|${twParam}|${filterKey}`
   const [seenKey, setSeenKey] = useState(reqKey)
   if (seenKey !== reqKey) {
     setSeenKey(reqKey)
@@ -238,15 +243,16 @@ export default function PackageDetailScreen() {
     let live = true
     Promise.all([
       fetchPackageBySku(sku),
+      settings(),
       // only a whole number can be a car; anything else in the address is no car
       /^\d{1,9}$/.test(vid) ? fetchVehicleById(vid) : Promise.resolve(null),
       fetchInstallationRows().catch(() => []),
     ])
-      .then(async ([found, v0, inst]) => {
+      .then(async ([found, profiles, v0, inst]) => {
         if (!live) return
         setPkg(null); setVehicle(v0)
         const v1 = v0 && seat && v0.rear_seat_fold === 'varies' ? { ...v0, rear_seat_fold: seat } : v0
-        const v = v1 && tweeterAnswer(v1, twParam) ? { ...v1, factory_tweeter: twParam } : v1
+        const v = v1 ? { ...v1, ...(tweeterAnswer(v1,twParam)?{factory_tweeter:twParam}:{}),installation:{filters,profiles}} : null
         // The address alone decides nothing (Brett, 2026-11-29): the page shows a
         // system and its price only when the packages page would offer it to this
         // car, with the same questions answered.
@@ -260,7 +266,8 @@ export default function PackageDetailScreen() {
         else if (audio.length === 1) fit = audio[0].fit
         else {
           const only = v.factory_audio_system && !(v.branded_system_name ?? '').includes('|') ? v.factory_audio_system : ''
-          fit = only ? await fetchSystemFit(only).catch(() => null) : null
+          fit = only ? await fetchSystemFit(only) : null
+          if(only&&!fit){setState('error');return}
           if (!live) return
         }
         const seatOpen = v.vehicle_category === 'trunk' && v.body_style !== 'Convertible' && v.rear_seat_fold === 'varies'
@@ -268,31 +275,19 @@ export default function PackageDetailScreen() {
         const offered = await fetchPackagesForVehicle(v)
         if (!live) return
         if (!offered.some((o) => o.sku === sku && o.price_installed != null)) { setState('notoffered'); return }
-        // A build takes the DSP its car's factory system needs (dspForSystem);
-        // the price moves by the difference.
-        let p = found
-        const swap = dspForSystem(found.tier, fit)
-        if (swap && swap !== found.dsp_id) {
-          const prices = await fetchDspPrices().catch(() => ({} as Record<string, number>))
-          if (!live) return
-          const was = found.dsp_id ? prices[found.dsp_id] : undefined
-          if (prices[swap] != null && was != null) {
-            const d = prices[swap] - was
-            p = {
-              ...found,
-              dsp_id: swap,
-              price_installed: found.price_installed != null ? Number(found.price_installed) + d : null,
-              price_total: found.price_total != null ? Number(found.price_total) + d : null,
-            }
-          }
-        }
+        const p=found
+        const reference=profiles['systems/'+p.system]?.reference
+        setReferenceRows(reference ? offered.filter(x=>x.system===p.system&&x.price_installed!=null&&Math.floor((Number(x.sku)-100000)/100)===reference):[])
         setPkg(p); setVehicle(v); setInstall(inst)
         const opts = await fetchInstallOptions(sku, v).catch(() => [] as InstallOption[])
         if (!live) return
+        if(!opts.length){setState('notoffered');return}
         setOptions(opts); setChosen(opts[0]?.slug ?? '')
         const tw = await fetchTweeterOptions(v, p.tweeter_mount ?? null).catch(() => [] as TweeterOption[])
         if (!live) return
-        setTweeterOpts(tw); setTweeterChosen(tw[0]?.slug ?? '')
+        if(!p.topology?.startsWith('wideband')&&!tw.length){setState('notoffered');return}
+        const mounts=p.topology?.startsWith('wideband')?[]:tw
+        setTweeterOpts(mounts); setTweeterChosen(mounts[0]?.slug ?? '')
         const ch = await fetchSystemChoices(sku, v).catch(() => ({ front: [], frontSub: [], bass: [], dsp: [] }))
         if (!live) return
         setChoices(ch)
@@ -306,10 +301,11 @@ export default function PackageDetailScreen() {
         // variant's DSP cannot take the factory signal; then start on the phone.
         const d = dr.find((x) => x.slug === p.dsp_id)
         const fr = factoryFullRange(v, fit)
-        const asked = hus.find((h) => h.slug === params.hu)
-        if (!asked || playsThroughFactory(fit, sourceKind(asked)) || (d && !dspWorksWith(d, sourceKind(asked), fr, fit?.has_sub ?? null, needsHelix(fit)))) {
-          setHu(fit?.tap_point === 'digital-at-amp' || (d && !dspWorksWith(d, 'factory', fr, fit?.has_sub ?? null, needsHelix(fit)) && dspWorksWith(d, 'phone', fr)) ? 'phone' : 'factory')
-        }
+        if(!d||!hus.length){setState('error');return}
+        const supports=(h:HeadUnitOption)=>!playsThroughFactory(fit,sourceKind(h))&&dspWorksWith(d,sourceKind(h),fr,fit?.has_sub??null,needsHelix(fit))
+        const supported=hus.find(h=>h.slug===params.hu&&supports(h))||hus.find(supports)
+        if(!supported){setState('notoffered');return}
+        setHu(supported.slug)
         setAccPrices(await fetchAccessoryPrices([...new Set(dr.flatMap((x) => [x.remote, x.upgrade_remote, ...(x.phone_adapters ?? [])]).filter((x): x is string => !!x))]).catch(() => ({})))
         if (!live) return
         const bo = await fetchBoxOptions().catch(() => [] as BoxOption[])
@@ -325,7 +321,7 @@ export default function PackageDetailScreen() {
       })
       .catch(() => live && setState('error'))
     return () => { live = false }
-  }, [sku, vid, sys, seat, twParam])
+  }, [sku, vid, sys, seat, twParam,filterKey])
 
   // All fluid values hoisted here — hooks must never sit inside the
   // conditional branches below (loading/ready changes the hook count).
@@ -409,10 +405,13 @@ export default function PackageDetailScreen() {
   const huNote = headUnitNote(huOpt, sysFit)
   const huSrc = sourceKind(huOpt)
   const fullRange = factoryFullRange(vehicle, sysFit)
-  const dspOk = !dspRows.length || dspWorksWith(curDsp, huSrc, fullRange, sysFit?.has_sub ?? null, needsHelix(sysFit))
-  const dspChoices = choices.dsp.filter((c) => !dspRows.length || dspWorksWith(dspRow(c.dsp), huSrc, fullRange, sysFit?.has_sub ?? null, needsHelix(sysFit)))
+  const dspOk = !!huOpt && !playsThroughFactory(sysFit,huSrc) && dspWorksWith(curDsp, huSrc, fullRange, sysFit?.has_sub ?? null, needsHelix(sysFit))
+  const supportedChoice=(c:SystemChoice)=> c.price!=null && dspWorksWith(dspRow(c.processor),huSrc,fullRange,sysFit?.has_sub??null,needsHelix(sysFit))
+  const choices={...allChoices,front:allChoices.front.filter(supportedChoice),frontSub:allChoices.frontSub.filter(supportedChoice),bass:allChoices.bass.filter(supportedChoice)}
+  const referenceSku=referenceRows.find(c=>dspWorksWith(dspRow(c.dsp_id),huSrc,fullRange,sysFit?.has_sub??null,needsHelix(sysFit)))?.sku||''
+  const dspChoices = choices.dsp.filter((c) => c.price!=null && dspWorksWith(dspRow(c.dsp), huSrc, fullRange, sysFit?.has_sub ?? null, needsHelix(sysFit)))
   // Only head unit options some processor of this system can take are offered.
-  const huWorks = (o: HeadUnitOption) => !playsThroughFactory(sysFit, sourceKind(o)) && (!dspRows.length || [curDsp, ...choices.dsp.map((c) => dspRow(c.dsp))]
+  const huWorks = (o: HeadUnitOption) => !playsThroughFactory(sysFit, sourceKind(o)) && ([curDsp, ...choices.dsp.filter(c=>c.price!=null).map((c) => dspRow(c.dsp))]
     .some((d) => dspWorksWith(d, sourceKind(o), fullRange, sysFit?.has_sub ?? null, needsHelix(sysFit))))
   const huShown = huOpts.filter(huWorks)
   const factoryNeedsHelix = needsHelix(sysFit) && huShown.length > 0 && !huShown.some((o) => o.kind === 'factory')
@@ -429,12 +428,12 @@ export default function PackageDetailScreen() {
   const phoneLines = phoneLinesFor(curDsp)
   const huN = (huOpt?.price ?? 0) + phoneLines.reduce((a, l) => a + l.value, 0)
   const goVariant = (next: string, nextHu = hu) =>
-    router.replace(`/packages/detail?sku=${next}${vid ? `&vid=${vid}` : ''}${sys ? `&sys=${sys}` : ''}${seat ? `&seat=${seat}` : ''}${twParam ? `&tw=${twParam}` : ''}&hu=${nextHu}${adapter ? `&ad=${adapter}` : ''}${upgradeRemote ? '&rm=upgrade' : ''}${(['door', 'front_sub', 'sub'] as const).map((j) => (amps[j] ? `&${AMP_PARAM[j]}=${encodeURIComponent(amps[j])}` : '')).join('')}` as any)
+    router.replace(`/packages/detail?sku=${next}${vid ? `&vid=${vid}` : ''}${sys ? `&sys=${sys}` : ''}${seat ? `&seat=${seat}` : ''}${twParam ? `&tw=${twParam}` : ''}${filterKey}&hu=${encodeURIComponent(nextHu)}${adapter ? `&ad=${adapter}` : ''}${upgradeRemote ? '&rm=upgrade' : ''}${(['door', 'front_sub', 'sub'] as const).map((j) => (amps[j] ? `&${AMP_PARAM[j]}=${encodeURIComponent(amps[j])}` : '')).join('')}` as any)
   const pickHu = (slug: string) => {
     const kind = sourceKind(huOpts.find((o) => o.slug === slug))
     setHu(slug)
     if (dspRows.length && !dspWorksWith(curDsp, kind, fullRange, sysFit?.has_sub ?? null, needsHelix(sysFit))) {
-      const alt = choices.dsp.find((c) => dspWorksWith(dspRow(c.dsp), kind, fullRange, sysFit?.has_sub ?? null, needsHelix(sysFit)))
+      const alt = choices.dsp.find((c) => c.price!=null && dspWorksWith(dspRow(c.dsp), kind, fullRange, sysFit?.has_sub ?? null, needsHelix(sysFit)))
       if (alt) { goVariant(alt.sku, slug); return }
     }
     router.setParams({ hu: slug } as any)
@@ -474,7 +473,7 @@ export default function PackageDetailScreen() {
   if (huOpt && !['factory','phone'].includes(huOpt.kind)) target('head_units', huOpt.slug)
   target('dash_kits', huOpt?.kit)
   const tweeterN = tweeter ? tweeter.price : 0
-  const installedN = partsN != null && baseInstallN != null && subStageN != null ? partsN + baseInstallN + subStageN + tweeterN + huN : null
+  const installedN = dspOk && partsN != null && baseInstallN != null && subStageN != null ? partsN + baseInstallN + subStageN + tweeterN + huN : null
   // A choice button shows the total the page would show after picking it: that
   // variant's price (parts + install + its cheapest sub installation) plus the
   // head unit, the phone parts for its DSP, the tweeter mounting, and - where the
@@ -628,7 +627,7 @@ export default function PackageDetailScreen() {
     { label: 'Home', href: '/' },
     ...(vehicle && answers ? [
       { label: [vehicle.year, vehicle.make, vehicle.model].join(' '), href: vehicleHref(answers) },
-      { label: trimCrumb, href: trimHref(answers) },
+      { label: trimCrumb, href: trimHref(answers)+filterKey },
     ] : []),
     { label: systemName },
   ]
@@ -652,11 +651,11 @@ export default function PackageDetailScreen() {
                 <ActivityIndicator color={colors.ink} />
               </View>
             </Container>
-          ) : state !== 'ready' || !pkg ? (
+          ) : state !== 'ready' || !pkg || !dspOk ? (
             <Container>
               <View style={{ paddingVertical: 80, gap: 10 }}>
                 <Heading level="h3">
-                  {state === 'error' ? 'The catalog could not be reached.'
+                  {state==='ready'&&!dspOk?'No compatible signal path for this selection.':state === 'error' ? 'The catalog could not be reached.'
                     : state === 'nocar' ? 'Pick your car to see its systems.'
                     : state === 'question' ? `Tell us a little more about your ${vehicleName}.`
                     : state === 'notoffered' ? `This system isn’t offered in the ${vehicleName}.`
@@ -672,7 +671,7 @@ export default function PackageDetailScreen() {
                   </>)}
                 </Text>
                 {state === 'error' ? null : (
-                  <Link variant="text" href={answers ? trimHref(answers) : '/packages'}>
+                  <Link variant="text" href={answers ? trimHref(answers)+filterKey : '/packages'}>
                     {vehicle ? `Systems for the ${vehicleName}` : 'Pick your car'}
                   </Link>
                 )}
@@ -696,7 +695,7 @@ export default function PackageDetailScreen() {
 
               {/* 01 / Overview */}
               <PdpSection>
-                <Band index="01" label="Overview" action={vehicle ? 'All systems for this car' : 'Find your car'} actionHref={answers ? trimHref(answers) : '/packages'} />
+                <Band index="01" label="Overview" action={vehicle ? 'All systems for this car' : 'Find your car'} actionHref={answers ? trimHref(answers)+filterKey : '/packages'} />
                 <View style={{ marginBottom: gap } as any}>
                   <Heading level="h2sm">{systemName}</Heading>
                   <View style={{ marginTop: 16, gap: 6 } as any}>
@@ -724,6 +723,10 @@ export default function PackageDetailScreen() {
                   </View>
                 </FullWidthCopyContext.Provider>
 
+                {answers&&<Link href={trimHref(answers)+filterKey}>Installation filters{filters.length?' ('+filters.length+')':''} · Change vehicle requirements →</Link>}
+                {vehicle&&option&&huOpt&&installedN!=null&&partsN!=null&&subStageN!=null&&
+                <BuildComparison current={{pkg,parts:shown,option,mount:tweeter??undefined,source:huOpt,box:option.takesBoxOptions?[String(materials.find(x=>x.label===material)?.id||''),String(finishes.find(x=>x.label===finish)?.id||'')]:['',''],total:installedN,partsPrice:partsN,boxPrice:subStageN,sourcePrice:huN,adapter:huKind==='phone'?adapterFor(curDsp)||'':''}}
+                  vehicle={vehicle} fit={sysFit?.id||''} dsps={dspRows} prices={accPrices} design={vehicle.installation?.profiles['systems/'+pkg.system]?.reference||null} reference={referenceSku} />}
                 {cells.length > 0 ? (
                   <View style={{ marginTop: stripTop as any }}>
                     <Text style={{ fontFamily: fonts.body, fontWeight: '600', fontSize: metaSize as any, color: colors.gray, marginBottom: 12 } as any}>
@@ -872,7 +875,7 @@ export default function PackageDetailScreen() {
                           }}
                           renderOption={(s) => {
                             const c = list.find((x) => x.sku === s)
-                            const t = c ? choiceTotal(c, pkg?.dsp_id, label === 'Front speakers') : null
+                            const t = c ? choiceTotal(c, c.processor, label === 'Front speakers') : null
                             return c ? `${c.label}${t != null ? ` · ${money(t)}` : ''}` : s
                           }}
                         />

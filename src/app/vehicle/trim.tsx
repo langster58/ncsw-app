@@ -1,3 +1,5 @@
+import {InstallationFilters} from '@/components/InstallationFilters'
+import {settings,parseFilters,filterQuery} from '@/lib/builder'
 import React, { useEffect, useMemo, useState } from 'react'
 import { ActivityIndicator, Platform, Pressable, ScrollView, Text, View } from 'react-native'
 import Head from 'expo-router/head'
@@ -24,7 +26,7 @@ import {
   fetchAudioOptions,
   fetchDspPrices,
   fetchHeadUnitOptions,
-  fetchPackagesForVehicle,
+  fetchPackagesForVehicle,fetchDspRows,dspWorksWith,needsHelix,playsThroughFactory,factoryFullRange,sourceKind,
   fetchSystemFit,
   installedForSystem,
   narrowVehicleRows,
@@ -90,6 +92,8 @@ export default function TrimScreen() {
   // render has to match that, so the address is read after the first paint.
   const mounted = useMounted()
   const params = useLocalSearchParams()
+  const filters=parseFilters(params.install)
+  const filterKey=filterQuery(filters)
   const a = readAnswers(mounted ? params : {})
   const { rows: allRows, error: carError, loading: carLoading } = useCarRows(a.year, a.make, a.model)
 
@@ -183,16 +187,19 @@ export default function TrimScreen() {
   // The answer is held against the request it belongs to, so a slow reply for a
   // car already moved on from is ignored.
   const answered = !!vehicle && audioKnown && (!needAudio || !!chosenAudio) && (!needSeat || !!seat) && (!needTweeter || !!tw)
-  const reqKey = vehicle && answered && !vehicle.substage_not_offered ? [carKey, seat, tw].join('|') : ''
+  const reqKey = vehicle && answered && !vehicle.substage_not_offered ? [carKey, seat, tw,filterKey,fit?.id].join('|') : ''
   const [result, setResult] = useState<{ key: string; list: PackageSummary[] | 'error'; headUnits: HeadUnitOption[] | null } | null>(null)
   useEffect(() => {
     if (!reqKey || !carForFit) return
     let live = true
-    fetchPackagesForVehicle(carForFit)
+    settings().then(profiles=>fetchPackagesForVehicle({...carForFit,installation:{filters,profiles}}))
       .then(async (list) => {
         // what can replace the factory head unit, for "Your factory audio"; every system offers the same ones
         const headUnits = list.length ? await fetchHeadUnitOptions(carForFit, list[0].sku).catch(() => null) : null
-        if (live) setResult({ key: reqKey, list, headUnits })
+        const processors = await fetchDspRows()
+        if(list.length&&(!headUnits?.length||!processors.length))throw Error('Compatibility unavailable')
+        const valid = new Set(processors.filter(d => headUnits?.some(h => !playsThroughFactory(fit,sourceKind(h))&&dspWorksWith(d,sourceKind(h),factoryFullRange(carForFit,fit),fit?.has_sub??null,needsHelix(fit)))).map(d=>d.slug))
+        if (live) setResult({ key: reqKey, list:list.filter(x=>x.price_installed!=null&&x.dsp_id&&valid.has(x.dsp_id)), headUnits })
       })
       .catch(() => { if (live) setResult({ key: reqKey, list: 'error', headUnits: null }) })
     return () => { live = false }
@@ -345,6 +352,7 @@ export default function TrimScreen() {
                     </View>
                   ) : null}
 
+                  {answered && vehicle && !vehicle.substage_not_offered ? <InstallationFilters filters={filters} onChange={next=>router.setParams({install:next.join(',')} as any)}/> : null}
                   {unanswered || !vehicle ? (
                     <Metaline items={['Answer the questions above to see the systems for your car.']} />
                   ) : vehicle.substage_not_offered ? (
@@ -369,6 +377,8 @@ export default function TrimScreen() {
                     <ActivityIndicator color={colors.ink} />
                   ) : got.list === 'error' ? (
                     note('We could not load the systems. Please try again.')
+                  ) : !systems.length && filters.length ? (
+                    note('No confirmed installation matches all these choices. Clear a filter or ask us to check the car.')
                   ) : systems.length ? (
                     <View style={{ gap }}>
                       <Eyebrow>Systems for this car</Eyebrow>
@@ -384,7 +394,7 @@ export default function TrimScreen() {
                         return (
                           <Link
                             key={g.system ?? p.id}
-                            href={`/packages/detail?sku=${encodeURIComponent(p.sku ?? String(p.id))}&vid=${encodeURIComponent(vehicle.vehicle_id)}${fit?.id ? `&sys=${encodeURIComponent(fit.id)}` : ''}${seat ? `&seat=${seat}` : ''}${tw ? `&tw=${tw}` : ''}` as any}
+                            href={`/packages/detail?sku=${encodeURIComponent(p.sku ?? String(p.id))}&vid=${encodeURIComponent(vehicle.vehicle_id)}${fit?.id ? `&sys=${encodeURIComponent(fit.id)}` : ''}${seat ? `&seat=${seat}` : ''}${tw ? `&tw=${tw}` : ''}${filterKey}` as any}
                             asChild
                           >
                             <Pressable>
