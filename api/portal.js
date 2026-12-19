@@ -108,8 +108,11 @@ module.exports = async function handler(req, res) {
       return json(401);
     const quote = req.query.quote === "1",
       table = quote ? "quote_access" : "portal_access",
-      approve = quote && action === "approve";
-    if (quote && !["login", "logout", "record", "approve"].includes(action))
+      approve = quote && ["approve", "appointment"].includes(action);
+    if (
+      quote &&
+      !["login", "logout", "record", "approve", "appointment"].includes(action)
+    )
       return json(403);
     const login = action === "login",
       logout = action === "logout";
@@ -190,6 +193,7 @@ module.exports = async function handler(req, res) {
             fresh.session_hash === digest(invite + raw)
           );
         },
+        action === "appointment" ? req.body : undefined,
       );
       return json(code, result);
     }

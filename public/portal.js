@@ -46,6 +46,126 @@ function renderQuote(container, q) {
   add("p", q.scope);
   add("p", "Parts   " + usd(q.parts) + "\nInstallation   " + usd(q.install));
   add("h2", "Total   " + total);
+  if (q.deposit != null) {
+    add(
+      "p",
+      q.deposit
+        ? "Parts deposit " +
+            usd(q.deposit) +
+            " · Remaining installation balance " +
+            usd(q.install)
+        : "No parts deposit required.",
+    );
+  }
+  if (q.accepted && q.booking) {
+    const b = q.booking;
+    add("p", "Approved " + new Date(q.accepted).toLocaleString());
+    if (b.completed) {
+      add("h2", "Work completed");
+      add("p", "The workshop will message you about pickup.");
+      return;
+    }
+    if (!b.paid) {
+      add(
+        "h2",
+        b.review
+          ? "Payment under review"
+          : b.pending
+            ? "Payment processing"
+            : "Parts deposit",
+      );
+      if (b.url) {
+        const link = add("a", "Pay " + usd(q.deposit) + " with Nickel ↗");
+        link.href = b.url;
+        link.target = "_blank";
+        link.rel = "noopener noreferrer";
+        link.className = "nickelPay";
+        add(
+          "p",
+          "Review any processing fees on Nickel before paying. Return here for confirmation. Bank transfers may take several days.",
+        );
+      } else
+        add(
+          "p",
+          b.review
+            ? "Contact the workshop before making another payment."
+            : b.pending
+              ? "We’ll update this page when Nickel confirms payment. Please don’t pay again."
+              : "Your payment link will appear here when the workshop prepares it. Refresh to check.",
+        );
+    } else if (q.deposit)
+      add("p", "Parts deposit received · " + usd(q.deposit));
+    add("h2", "Installation drop-off");
+    if (!b.day || !b.arrival)
+      add(
+        "p",
+        "The workshop will set your drop-off appointment" +
+          (b.paid ? "." : " after payment is confirmed."),
+      );
+    else {
+      add(
+        "p",
+        new Date(b.day + "T12:00:00Z").toLocaleDateString("en-US", {
+          weekday: "long",
+          month: "long",
+          day: "numeric",
+          year: "numeric",
+          timeZone: "UTC",
+        }) +
+          " · " +
+          b.arrival +
+          " Cleveland time",
+      );
+      const feedback = add(
+        "p",
+        b.reply === "confirm"
+          ? "Drop-off confirmed."
+          : b.reply === "change"
+            ? "Change requested. The workshop will follow up."
+            : "",
+      );
+      feedback.setAttribute("role", "status");
+      const actions = [];
+      if (
+        b.paid &&
+        b.day >
+          new Intl.DateTimeFormat("sv-SE", {
+            timeZone: "America/New_York",
+          }).format(new Date())
+      ) {
+        for (const [answer, label] of [
+          ["confirm", "Confirm drop-off"],
+          ["change", "Request a change"],
+        ]) {
+          if (answer === b.reply) continue;
+          const btn = add("button", label);
+          actions.push(btn);
+          btn.onclick = async () => {
+            actions.forEach((x) => (x.disabled = true));
+            try {
+              const r = await request("appointment", {
+                version: q.version,
+                day: b.day,
+                arrival: b.arrival,
+                answer,
+              });
+              if (r.ok || r.status === 401) return refresh();
+              feedback.textContent =
+                "Appointment unavailable. Refresh to check the latest time.";
+            } catch {
+              feedback.textContent =
+                "Unable to confirm. Refresh to check your appointment.";
+            }
+          };
+        }
+      }
+    }
+    add(
+      "p",
+      "Pickup is arranged separately. We’ll message you when your vehicle is ready.",
+    );
+    return;
+  }
   if (q.accepted) {
     add(
       "p",
@@ -57,7 +177,7 @@ function renderQuote(container, q) {
   }
   add(
     "p",
-    "Approving confirms this work at the total shown. No payment is taken. Reply to your quote email to request changes.",
+    "Approving confirms this work at the total shown. Approval does not charge you. Reply to your quote email to request changes.",
   );
   const button = add("button", "Approve " + total + " & place order");
   const feedback = add("p", "");
