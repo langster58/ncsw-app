@@ -19,56 +19,24 @@
     {
       "source": "/(.*\\.html)",
       "headers": [
-    {
-      "source": "/portal",
-      "headers": [
-        { "key": "X-Frame-Options", "value": "DENY" },
-        { "key": "Referrer-Policy", "value": "no-referrer" },
-        { "key": "Content-Security-Policy", "value": "frame-ancestors 'none'; object-src 'none'; base-uri 'none'; form-action 'none'" }
-      ]
-    },
         { "key": "Cache-Control", "value": "public, max-age=0, s-maxage=0, must-revalidate" }
       ]
     },
     {
       "source": "/",
       "headers": [
-    {
-      "source": "/portal",
-      "headers": [
-        { "key": "X-Frame-Options", "value": "DENY" },
-        { "key": "Referrer-Policy", "value": "no-referrer" },
-        { "key": "Content-Security-Policy", "value": "frame-ancestors 'none'; object-src 'none'; base-uri 'none'; form-action 'none'" }
-      ]
-    },
         { "key": "Cache-Control", "value": "public, max-age=0, s-maxage=0, must-revalidate" }
       ]
     },
     {
       "source": "/((?!api/portal|_expo/|images/|fonts/|.*\\.(?:js|css|png|jpg|jpeg|svg|webp|ico|woff|woff2|ttf|otf|map)$).*)",
       "headers": [
-    {
-      "source": "/portal",
-      "headers": [
-        { "key": "X-Frame-Options", "value": "DENY" },
-        { "key": "Referrer-Policy", "value": "no-referrer" },
-        { "key": "Content-Security-Policy", "value": "frame-ancestors 'none'; object-src 'none'; base-uri 'none'; form-action 'none'" }
-      ]
-    },
         { "key": "Cache-Control", "value": "public, max-age=0, s-maxage=0, must-revalidate" }
       ]
     },
     {
       "source": "/_expo/static/(.*)",
       "headers": [
-    {
-      "source": "/portal",
-      "headers": [
-        { "key": "X-Frame-Options", "value": "DENY" },
-        { "key": "Referrer-Policy", "value": "no-referrer" },
-        { "key": "Content-Security-Policy", "value": "frame-ancestors 'none'; object-src 'none'; base-uri 'none'; form-action 'none'" }
-      ]
-    },
         { "key": "Cache-Control", "value": "public, max-age=31536000, immutable" }
       ]
     }
