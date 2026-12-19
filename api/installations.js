@@ -1,0 +1,83 @@
+const { pages } = require("../lib/installations");
+const site = "https://northcoastsoundworks.com";
+const esc = (s) =>
+  String(s)
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;");
+const image = (p, lazy = false) =>
+  p.photo
+    ? `<figure><img ${lazy ? 'loading="lazy"' : 'fetchpriority="high"'} src="${p.photo}" alt="${esc(p.title)}">${p.enhanced ? "<figcaption>Digitally enhanced photograph</figcaption>" : ""}</figure>`
+    : "";
+function html(rows, p) {
+  const title =
+    (p ? p.title : "Car audio installations") +
+    " | North Coast Soundworks · Cleveland, OH";
+  const description = p
+    ? p.summary.replace(/\s+/g, " ").slice(0, 180)
+    : "Explore car audio installations by North Coast Soundworks in Cleveland, Ohio. See the mounting details and ask about options for your vehicle.";
+  const canonical = site + (p?.path || "/installations");
+  const schema = {
+    "@context": "https://schema.org",
+    "@type": p ? "WebPage" : "CollectionPage",
+    url: canonical,
+    name: title,
+    description,
+    ...(p?.photo ? { image: site + p.photo } : {}),
+    publisher: {
+      "@type": "Organization",
+      name: "North Coast Soundworks",
+      url: site,
+    },
+  };
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+ <title>${esc(title)}</title><link rel="canonical" href="${canonical}"><meta name="description" content="${esc(description)}">
+ <meta property="og:type" content="website"><meta property="og:url" content="${canonical}"><meta property="og:title" content="${esc(title)}"><meta property="og:description" content="${esc(description)}">${p?.photo ? `<meta property="og:image" content="${site + p.photo}">` : ""}
+ <script type="application/ld+json">${JSON.stringify(schema).replaceAll("<", "\\u003c")}</script>
+ <script src="/search-entry.js"></script><link rel="stylesheet" href="/studio-info.css"><link rel="stylesheet" href="/installations.css"></head>
+ <body><main><header><a href="/"><img src="/brand/NCSW-wordmark.svg" alt="North Coast Soundworks"></a><a href="/installations">Installation gallery</a></header>
+ ${
+   p
+     ? `<article><div>${image(p)}</div><section><small>CLEVELAND, OH${p.service ? " &nbsp; / &nbsp; " + esc(p.service) : ""}</small><h1>${esc(p.title)}</h1><p>${esc(p.summary)}</p>
+ <a class="ask" href="/enquire?work=${p.slug}">Ask about this installation →</a></section></article>
+ ${p.video ? `<h2>Workshop video</h2><video controls playsinline preload="metadata" aria-label="${esc(p.title)}" src="${p.video}"></video>` : ""}`
+     : `<h1>Car audio installations</h1><p>From the North Coast Soundworks workshop in Cleveland, Ohio</p><div class="grid">${rows.map((x) => `<a href="${x.path}">${image(x, true)}<h2>${esc(x.title)} →</h2></a>`).join("") || "No installations are currently on display."}</div>`
+ }
+ <footer><a href="/packages">Explore audio packages</a><a href="/enquire">Ask about your vehicle</a></footer></main></body></html>`;
+}
+module.exports = async (req, res) => {
+  res.setHeader("Cache-Control", "private, no-store");
+  res.setHeader("X-Content-Type-Options", "nosniff");
+  if (!["GET", "HEAD"].includes(req.method)) return res.status(405).end();
+  const { view, work } = req.query;
+  if (!["map", "list", "detail"].includes(view) || (view === "detail" && !work))
+    return res.status(404).end();
+  try {
+    const rows = await pages(view === "detail" ? work : undefined);
+    if (view === "map") {
+      const paths = [
+        "/",
+        "/packages",
+        "/article",
+        "/modeler",
+        "/installations",
+        ...rows.map((p) => p.path),
+      ];
+      res.setHeader("Content-Type", "application/xml; charset=utf-8");
+      return res
+        .status(200)
+        .end(
+          `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${paths.map((path) => "<url><loc>" + site + path + "</loc></url>").join("\n")}\n</urlset>`,
+        );
+    }
+    if (view === "detail" && !rows.length)
+      return res.status(404).end("Installation unavailable");
+    res.setHeader("Content-Type", "text/html; charset=utf-8");
+    if (!rows.length) res.setHeader("X-Robots-Tag", "noindex");
+    return res.status(200).end(html(rows, view === "detail" ? rows[0] : null));
+  } catch {
+    res.setHeader("Retry-After", "300");
+    return res.status(503).end("Temporarily unavailable");
+  }
+};

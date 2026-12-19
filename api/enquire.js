@@ -1,3 +1,4 @@
+const { pages } = require("../lib/installations");
 const origin = "https://northcoastsoundworks.com";
 const rates = new Map();
 function clean(s, n) {
@@ -66,6 +67,11 @@ module.exports = async (req, res) => {
       .trim()
       .replace(/\/$/, "");
     if (!base || !process.env.DIRECTUS_TOKEN) throw Error();
+    if (req.body.work) {
+      const [page] = await pages(req.body.work);
+      if (!page) return res.status(400).end();
+      data.studio_example = page.id;
+    }
     const r = await fetch(base + "/items/marketing_enquiries?fields=id", {
       method: "POST",
       redirect: "error",

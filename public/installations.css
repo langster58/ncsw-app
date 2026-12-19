@@ -1,0 +1,61 @@
+main {
+  width: min(90%, 1100px);
+}
+article,
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr));
+  gap: clamp(24px, 5vw, 68px);
+  margin: 42px 0;
+  align-items: center;
+}
+article > div:empty {
+  display: none;
+}
+figure {
+  margin: 0;
+}
+figure img,
+video {
+  display: block;
+  width: 100%;
+  border-radius: 10px;
+}
+video {
+  max-height: 75vh;
+  background: #15191e;
+}
+figcaption,
+small {
+  font: 12px/1.6 monospace;
+  color: #526378;
+  margin-top: 6px;
+  letter-spacing: 0.04em;
+}
+article h1 {
+  margin: 15px 0 22px;
+  font-size: clamp(2.3rem, 5vw, 3.9rem);
+}
+article p {
+  white-space: pre-line;
+}
+main {
+  overflow-wrap: anywhere;
+}
+.ask {
+  display: inline-block;
+  text-decoration: none;
+  color: white;
+  background: #005591;
+  padding: 13px 21px;
+  border-radius: 6px;
+  margin-top: 10px;
+  font-weight: 600;
+}
+.grid {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr));
+  align-items: start;
+}
+.grid h2 {
+  margin-top: 12px;
+}

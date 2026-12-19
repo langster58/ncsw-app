@@ -31,7 +31,12 @@ form.onsubmit = async (e) => {
     const r = await fetch("/api/enquire", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ ...data, id, landing: entry() }),
+      body: JSON.stringify({
+        ...data,
+        work: new URLSearchParams(location.search).get("work"),
+        id,
+        landing: entry(),
+      }),
     });
     if (!r.ok) throw Error();
     form.hidden = true;

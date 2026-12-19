@@ -32,6 +32,7 @@ const COLS: Col[] = [
   {
     h: 'Shop',
     links: [
+      ['Installation gallery', '/installations'],
       ['Ask about your vehicle', '/enquire'],
       ['Demo cars', '/#demo-cars'],
       ['Location and hours', '/#location'],
