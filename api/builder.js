@@ -1,9 +1,29 @@
 const { query } = require("../lib/installations");
+const { showroom } = require("../lib/showroom");
+async function read(method, path) {
+  if (method !== "GET" || !path.startsWith("items/")) throw Error("read");
+  const base = (
+    process.env.DIRECTUS_URL || process.env.EXPO_PUBLIC_DIRECTUS_URL
+  )
+    .trim()
+    .replace(/\/$/, "");
+  const r = await fetch(base + "/" + path, {
+    headers: { Authorization: "Bearer " + process.env.DIRECTUS_TOKEN.trim() },
+    redirect: "error",
+    signal: AbortSignal.timeout(12000),
+  });
+  if (!r.ok) throw Error("catalog");
+  return (await r.json()).data;
+}
 module.exports = async (req, res) => {
   res.setHeader("Cache-Control", "private, no-store");
   res.setHeader("X-Robots-Tag", "noindex");
   try {
     if (req.method === "GET") {
+      if (req.query?.view === "showroom") {
+        const result = await showroom(read, req.query);
+        return res.status(result.error ? 400 : 200).json(result);
+      }
       const rows = await query(
         "builder_settings",
         "target,traits,reference_version",

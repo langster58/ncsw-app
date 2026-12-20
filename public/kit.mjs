@@ -1,4 +1,4 @@
-const guestKey = "ncsw.kit.v1",
+const guestKey = document.querySelector("nav #kit") ? "ncsw.showroom.kit" : "ncsw.kit.v1",
   transferKey = "ncsw.kit.transfer";
 function read(store, key) {
   try {
@@ -553,7 +553,7 @@ if (inGarage)
     stash = null;
     document.querySelector("ncsw-kit")?.remove();
   });
-else {
+else if (!document.querySelector("nav #kit")) {
   const host = node("div"),
     root = host.attachShadow({ mode: "open" });
   root.innerHTML =

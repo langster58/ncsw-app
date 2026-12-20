@@ -1,0 +1,275 @@
+@font-face {
+  font-family: Display;
+  src: url(/fonts/CreatoDisplay-ExtraBold.woff2);
+}
+@font-face {
+  font-family: Inter;
+  src: url(/fonts/Inter-Variable.woff2);
+}
+@font-face {
+  font-family: Mono;
+  src: url(/fonts/IBMPlexMono-Medium.woff2);
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  color: #102030;
+  background: #f7f8f7;
+  font:
+    16px/1.55 Inter,
+    system-ui;
+  padding-bottom: calc(72px + env(safe-area-inset-bottom));
+}
+header,
+nav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: #fff;
+  z-index: 5;
+}
+header {
+  position: sticky;
+  top: 0;
+  padding: 0 6vw;
+  height: 64px;
+  border-bottom: 1px solid #dae1e7;
+}
+header img {
+  display: block;
+  width: 122px;
+}
+a,
+button {
+  color: inherit;
+  text-decoration: none;
+  cursor: pointer;
+  font: inherit;
+}
+button {
+  border: 0;
+  background: none;
+}
+#car {
+  font-size: 13px;
+  font-weight: 650;
+  padding: 12px 0;
+  text-align: right;
+}
+.hero,
+.dark {
+  background: #091929;
+  color: white;
+}
+.hero {
+  background:
+    linear-gradient(90deg, #041220f5, #02101d85 52%, #04122022),
+    url(/images/system-door-install.jpg) 74% 50% / cover;
+  display: flex;
+  align-items: end;
+  min-height: min(74svh, 710px);
+  padding: 6vw;
+}
+.hero div {
+  max-width: 650px;
+}
+.hero p {
+  max-width: 34ch;
+}
+h1,
+h2,
+h3 {
+  font: normal clamp(46px, 7vw, 94px) / 0.99 Display;
+  letter-spacing: -0.045em;
+  margin: 16px 0;
+}
+h2 {
+  font-size: clamp(36px, 5vw, 64px);
+  margin-bottom: 28px;
+}
+h3 {
+  font-size: 30px;
+  line-height: 1.1;
+}
+p {
+  max-width: 61ch;
+  margin: 14px 0 22px;
+}
+small {
+  font: 12px/1.4 Mono;
+  letter-spacing: 0.09em;
+  color: #065fa0;
+  text-transform: uppercase;
+}
+.hero small,
+.dark small {
+  color: #98d7ff;
+}
+.cta,
+.line,
+.text {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 52px;
+  font-weight: 650;
+  font-size: 15px;
+}
+.cta {
+  background: #0872c4;
+  color: white;
+  border-radius: 9px;
+  padding: 12px 18px;
+  margin: 24px 0 10px;
+  max-width: 390px;
+  width: 100%;
+}
+.hero .cta,
+.dark .cta {
+  background: #a3dafe;
+  color: #061e35;
+}
+.text {
+  justify-content: center;
+  max-width: 390px;
+  font-size: 14px;
+}
+.line {
+  border-bottom: 1px solid #cfd9df;
+  width: 100%;
+  text-align: left;
+  padding: 12px 0;
+}
+.line:hover,
+.line b {
+  color: #0066b1;
+}
+b {
+  font-size: 20px;
+}
+.wrap {
+  padding: 60px max(6vw, (100vw - 1140px)/2);
+  scroll-margin-top: 64px;
+}
+.feature,
+.fleet {
+  display: grid;
+  grid-template-columns: 1.3fr 1fr;
+  align-items: center;
+  gap: 4vw;
+}
+main img {
+  width: 100%;
+  border-radius: 12px;
+  display: block;
+}
+.fleet {
+  grid-template-columns: repeat(3, 1fr);
+  gap: 18px;
+  font-weight: 600;
+}
+.fleet img {
+  aspect-ratio: 1.48;
+  object-fit: cover;
+  margin-bottom: 12px;
+}
+nav {
+  position: fixed;
+  bottom: 0;
+  width: 100%;
+  padding: 4px max(3vw, (100vw - 640px)/2)
+    calc(4px + env(safe-area-inset-bottom));
+  border-top: 1px solid #d9e2ea;
+}
+nav > * {
+  width: 20%;
+  text-align: center;
+  font-size: 24px;
+  line-height: 1.25;
+  padding: 4px 0;
+}
+nav span {
+  display: block;
+  font-size: 12px;
+  font-weight: 600;
+}
+nav [aria-current],
+nav > *:hover {
+  color: #006bb6;
+}
+#page {
+  max-width: 850px;
+  margin: auto;
+  padding: 32px 6vw;
+}
+#page h1 {
+  font-size: clamp(36px, 5vw, 56px);
+}
+#page h2 {
+  font-size: 29px;
+  margin: 32px 0 14px;
+}
+select {
+  padding: 14px;
+  width: 100%;
+  border: 1px solid #a8b8c8;
+  border-radius: 8px;
+  font: inherit;
+  background: white;
+  color: inherit;
+}
+label {
+  display: block;
+  margin: 20px 0 5px;
+  font-weight: 600;
+}
+article {
+  border-top: 1px solid #bdcbd5;
+  margin-top: 28px;
+  padding: 22px 0;
+}
+article.lead {
+  background: #e3f2ff;
+  border: 0;
+  border-radius: 14px;
+  padding: 22px;
+}
+@media (max-width: 700px) {
+  .hero {
+    background:
+      linear-gradient(0deg, #061323 2%, #061323de 42%, #02122122 96%),
+      url(/images/system-door-install.jpg) center 40% / cover;
+    min-height: clamp(485px, 67svh, 690px);
+    padding-bottom: 12px;
+  }
+  .wrap {
+    padding-block: 38px;
+  }
+  .feature {
+    display: block;
+  }
+  .feature img {
+    margin-bottom: 22px;
+  }
+  .fleet {
+    display: flex;
+    overflow: auto;
+    scroll-snap-type: x mandatory;
+  }
+  .fleet a {
+    flex: 0 0 78%;
+    scroll-snap-align: start;
+  }
+}
+summary {
+  cursor: pointer;
+  font-weight: 650;
+  padding: 16px 0;
+  color: #005e9e;
+}
+select {
+  max-width: 100%;
+}

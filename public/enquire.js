@@ -61,3 +61,5 @@ if(location.hash==="#kit"){
  }
  }catch{}
 }
+
+if(!form.elements.vehicle.value&&location.hash!=="#kit")form.elements.vehicle.value=(new URLSearchParams(location.search).get("vehicle")||"").slice(0,100);

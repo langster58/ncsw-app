@@ -1,5 +1,5 @@
 {
-  "functions": { "api/advisor.js": { "includeFiles": "src/lib/packages.ts" }, "api/portal.js": { "includeFiles": "src/lib/packages.ts" } },
+  "functions": { "api/builder.js": { "includeFiles": "src/lib/packages.ts" }, "api/advisor.js": { "includeFiles": "src/lib/packages.ts" }, "api/portal.js": { "includeFiles": "src/lib/packages.ts" } },
   "buildCommand": "npx expo export --platform web",
   "outputDirectory": "dist",
   "framework": null,
