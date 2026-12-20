@@ -342,3 +342,5 @@ video,
 .garage p {
   white-space: pre-wrap;
 }
+
+.pillarWork form,.pillarWork section{padding:14px 0;border-top:1px solid #85999960}.pillarWork label{display:block;margin:12px 0}.pillarWork select,.pillarWork textarea{display:block;box-sizing:border-box;width:100%;padding:11px;font:inherit;border:1px solid #879596;border-radius:8px}.pillarWork p{white-space:pre-line;overflow-wrap:anywhere}

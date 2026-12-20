@@ -537,6 +537,15 @@ function renderGarage(root, cars) {
       if (panel.isConnected) openExplorer(panel, car.id, designRequest);
     };
     if (car.pillarCapture) {
+      const desk=add(panel,"details")
+      add(desk,"summary","Request A-pillar engineering, a fit kit or fabrication")
+      const area=add(desk,"div")
+      desk.ontoggle=async()=>{
+        if(!desk.open)return
+        try{const {openCommission}=await import("/garage-commissions.mjs")
+          if(area.isConnected)await openCommission(area,car.id,request)
+        }catch{area.textContent="Reopen to reload requests."}
+      }
       const box = add(panel, "details");
       box.open = true;
       add(box, "summary", "A-pillar photos & your installation preview");

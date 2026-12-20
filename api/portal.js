@@ -140,7 +140,7 @@ module.exports = async function handler(req, res) {
       login ||
       logout ||
       approve ||
-      (garage && ["design", "capture"].includes(action))
+      (garage && ["design", "capture", "commission"].includes(action))
     ) {
       if (
         req.method !== "POST" ||
@@ -227,6 +227,10 @@ module.exports = async function handler(req, res) {
     if (action === "approve") return json(403);
     let doc;
     if (garage) {
+      if(action==="commission"){
+        const result=await require("../lib/garage-commissions").commission(db,grant.customer,req.body)
+        return json(result.error?400:200,result)
+      }
       if (action === "capture") {
         const result = await require("../lib/garage-captures").capture(
           db,
