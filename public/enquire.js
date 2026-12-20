@@ -50,3 +50,14 @@ form.onsubmit = async (e) => {
       "We couldn’t confirm delivery. Check the form and try again.";
   }
 };
+
+if(location.hash==="#kit"){
+ try{
+ const draft=JSON.parse(sessionStorage.getItem('kit-review'))
+ if(draft&&Date.now()-draft.at<600000){
+ form.elements.vehicle.value=draft.vehicle
+ form.elements.message.value=draft.message
+ sessionStorage.removeItem('kit-review')
+ }
+ }catch{}
+}

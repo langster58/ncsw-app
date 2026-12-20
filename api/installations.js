@@ -75,7 +75,7 @@ function html(rows, p) {
  <title>${esc(title)}</title><link rel="canonical" href="${canonical}"><meta name="description" content="${esc(description)}">
  <meta property="og:type" content="website"><meta property="og:url" content="${canonical}"><meta property="og:title" content="${esc(title)}"><meta property="og:description" content="${esc(description)}">${p?.photo ? `<meta property="og:image" content="${site + p.photo}">` : ""}
  <script type="application/ld+json">${JSON.stringify(schema).replaceAll("<", "\\u003c")}</script>
- <script src="/search-entry.js"></script><link rel="stylesheet" href="/studio-info.css"><link rel="stylesheet" href="/installations.css"></head>
+ <script src="/search-entry.js"></script><link rel="stylesheet" href="/studio-info.css"><link rel="stylesheet" href="/installations.css"><script type="module" src="/kit.mjs"></script></head>
  <body><main><header><a href="/"><img src="/brand/NCSW-wordmark.svg" alt="North Coast Soundworks"></a><a href="/installations">Installation gallery</a></header>
  ${
    p?.works

@@ -30,6 +30,8 @@ let timer,
   generation = 0;
 const message = (s) => ($("#message").textContent = s);
 function lock(s = "") {
+  window.dispatchEvent(new Event("kit:lock"));
+  document.querySelector("ncsw-kit")?.remove();
   generation++;
   clearTimeout(timer);
   $("#content").replaceChildren();
@@ -538,6 +540,15 @@ function renderGarage(root, cars) {
       if (panel.isConnected) openExplorer(panel, car.id, designRequest);
     };
     if (car.pillarCapture) {
+      add(panel,"button","Talk to Kit · E90 system advisor").onclick=async()=>{
+        const {openKit}=await import("/kit.mjs")
+        if(panel.isConnected)openKit({car:car.id,call:async payload=>{
+          const result=await request("advisor",{...payload,car:car.id})
+          if(result.status===401)lock("Sign in to reopen your conversation.")
+          if(!result.ok)throw Error((await result.json()).error||"Reopen your Garage to try again.")
+          return result.json()
+        },explore:()=>systems.click()})
+      }
       const area=add(panel,"div","Opening your BMW…");
       const box = add(panel, "details");
       panel.append(systems);

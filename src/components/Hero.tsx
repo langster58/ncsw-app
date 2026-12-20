@@ -110,6 +110,9 @@ export function Hero() {
         </FullWidthCopyContext.Provider>
         <View style={{ marginTop: 36, gap: 18 } as any}>
           <VehicleFinder nativeID="find" />
+          {Platform.OS === 'web' && <View style={{alignSelf:'flex-start'}}>
+            <Button onPress={() => window.dispatchEvent(new Event('ncsw:kit'))}>Talk to Kit · AI system advisor</Button>
+          </View>}
           {SITE.phone ? (
             <View style={{ alignSelf: 'flex-start' } as any}>
               <Button onPress={callShop}>{`${callLabel} ${SITE.phoneDisplay ?? ''}`.trim()}</Button>

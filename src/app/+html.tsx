@@ -76,6 +76,7 @@ export default function Root({ children }: { children: React.ReactNode }) {
         {/* Homepage data feeds — set window globals the components read.
             Loaded before the React bundle so they're available on first render. */}
         <script src="/search-entry.js" defer />
+        <script type="module" src="/kit.mjs" />
         <script src="/subwoofer-frontier-data.js" defer />
         {children}
       </body>
