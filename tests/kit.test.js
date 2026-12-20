@@ -109,3 +109,26 @@ test("Explorer keeps the Studio reference separate and selects complete alternat
     brief: "",
   });
 });
+test("Explicit previews report the catalog delta without model fit claims", () => {
+  const { command, respond } = require("../lib/kit-explorer");
+  const facts = {
+    current: { id: 109, parts: { front_sub: "1 × PRV Audio" } },
+    options: [
+      { id: 109, changes: {} },
+      { id: 286, changes: { front_sub: "2 × PRV Audio" } },
+    ],
+  };
+  const result = command(facts, "Show me two PRV front subs instead of one.");
+  assert.equal(result.preview, 286);
+  assert.match(result.answer, /amps and DSP stay the same/);
+  assert.equal(command(facts, "Don't switch to two front subs"), undefined);
+  assert.equal(command(facts, "Try V777").preview, null);
+  assert.equal(
+    respond(facts, { preview: 286, answer: "shop-verified" }).answer,
+    result.answer,
+  );
+  assert.doesNotMatch(
+    respond(facts, { preview: 888, answer: "shop-verified" }).answer,
+    /shop-verified/,
+  );
+});
