@@ -34,11 +34,11 @@ export async function openKit(access = null) {
  <header><span class="badge">${icon}</span><div><strong>Kit</strong><small>NCSW · AI SYSTEM ADVISOR</small></div><button id="close" aria-label="Close advisor">×</button></header>
  <div class="grid">
  <aside><div class="eyebrow">YOUR DESIGN</div><h2 id="car"></h2><button id="pick">Explore a BMW E90</button>
- <div id="spec"><small>V109 · CONCEPT ONLY</small><h3>Wideband IB</h3>
+ <div id="spec"><div class="hold">Design study · Fit unverified<br>The E90 record has no door woofer location. Brett needs to check midbass, IB locations and electronics.</div><div id="compare" aria-live="polite"></div>
  <button data-q="Explain the PRV and Eminence post mount. How visible would it be?">P01 pillar mounts <span>↗</span></button>
  <button data-q="How would one versus two infinite baffle front subs change this design?">Front bass <span>↗</span></button>
  <button data-q="I need my trunk for luggage. What would the rear IB installation change?">Rear bass & cargo <span>↗</span></button>
- <p>P01 is a visible prototype. Vehicle fit, price and availability need Brett’s review.</p></div>
+ <p>P01 is a visible PRV + Eminence prototype. Other combinations need separate fit checks.</p></div>
  <div id="briefbox"><label for="brief">My listening brief</label><textarea id="brief" maxlength="600" rows="5"></textarea><small>Your words, up to 600 characters. Edit before sharing.</small></div>
  <div id="actions"></div><button id="review">Request review →</button><button id="reset">Start over</button></aside>
  <section><button id="toggle" aria-expanded="false">Design & brief</button><div id="history" role="log" aria-label="Conversation"></div>
@@ -74,6 +74,7 @@ export async function openKit(access = null) {
   const mobile = (on) => {
     d.classList.toggle("design", on);
     $("#toggle").textContent = on ? "← Back to chat" : "Design & brief";
+    if (!on) compare();
     $("#toggle").setAttribute("aria-expanded", String(on));
   };
   $("#toggle").onclick = () => mobile(!d.classList.contains("design"));
@@ -85,7 +86,176 @@ export async function openKit(access = null) {
   d.oncancel = close;
   const history = $("#history"),
     ask = $("#ask");
+  let map,
+    fetching = false,
+    preview = null,
+    previous = null;
+  const find = (id) => map?.designs.find((d) => d.id === id);
+  function compare() {
+    const panel = $("#compare");
+    if (!data.e90) {
+      $("#toggle").textContent = "Design & brief";
+      preview = previous = null;
+      panel.replaceChildren();
+      return;
+    }
+    if (!map) {
+      if (fetching) return;
+      fetching = true;
+      panel.textContent = "Opening System Explorer…";
+      fetch("/api/advisor?view=explorer", { referrerPolicy: "no-referrer" })
+        .then(async (r) => {
+          if (!r.ok) throw Error();
+          const result = await r.json();
+          if (!host.isConnected) return;
+          map = result;
+          compare();
+        })
+        .catch(() => {
+          const retry = node("button", "Comparison unavailable · Retry");
+          retry.onclick = compare;
+          panel.replaceChildren(retry);
+        })
+        .finally(() => (fetching = false));
+      return;
+    }
+    const ref = find(map.id),
+      chosen = find(data.version) || ref,
+      shown = find(preview) || chosen;
+    const pending = shown.id !== chosen.id;
+    const money = (n) =>
+      n == null
+        ? "Pending"
+        : (n / 100).toLocaleString("en-US", {
+            style: "currency",
+            currency: "USD",
+          });
+    panel.replaceChildren();
+    const status = node(
+      "small",
+      pending
+        ? "PREVIEW · YOUR DESIGN IS V" + chosen.id
+        : "SYSTEM EXPLORER · " + map.designs.length + " VERSIONS",
+    );
+    const table = node("table");
+    const row = (title, a, b, tag = "td") => {
+      const tr = node("tr");
+      if (a !== b) tr.className = "changed";
+      tr.append(node("th", title), node(tag, a || "—"), node(tag, b || "—"));
+      table.append(tr);
+    };
+    row(
+      "Wideband IB",
+      (pending ? "Preview" : "Yours") + " · V" + shown.id,
+      (map.temporary ? "Temporary" : "NCSW base") + " · V" + ref.id,
+      "th",
+    );
+    row("Parts", money(shown.price), money(ref.price));
+    const diff =
+      shown.price == null || ref.price == null ? null : shown.price - ref.price;
+    const delta = node(
+      "p",
+      (diff === null
+        ? "Parts subtotal pending"
+        : diff === 0
+          ? "Same parts cost"
+          : money(Math.abs(diff)) +
+            (diff > 0 ? " more" : " less") +
+            " in parts") + " · Excludes labor and fabrication. No quote.",
+    );
+    const roles = {
+      wideband: "Wideband",
+      tweeter: "Tweeter",
+      mount: "Mount",
+      front_sub: "Front IB",
+      subwoofer: "Rear IB",
+      midbass: "Midbass",
+      multichannel_amp: "Channel amps",
+      mono_amp: "Mono amp",
+      dsp: "DSP",
+    };
+    for (const k of new Set([
+      ...Object.keys(roles),
+      ...Object.keys(shown.parts),
+      ...Object.keys(ref.parts),
+    ])) {
+      if (shown.parts[k] || ref.parts[k])
+        row(roles[k] || k.replaceAll("_", " "), shown.parts[k], ref.parts[k]);
+    }
+    const tools = node("div", null, "tools");
+    const btn = (text, fn) => {
+      const b = node("button", text);
+      b.disabled = loading;
+      b.onclick = () => {
+        if (loading) return;
+        fn();
+        persist();
+        compare();
+        say(
+          access
+            ? "Draft updated · Save to Garage to keep it."
+            : "Draft updated in this tab.",
+        );
+      };
+      tools.append(b);
+    };
+    if (pending) {
+      btn("Keep V" + shown.id, () => {
+        previous = chosen.id;
+        data.version = shown.id;
+        preview = null;
+      });
+      btn("Discard", () => (preview = null));
+    } else {
+      if (previous)
+        btn("Undo", () => {
+          data.version = previous;
+          previous = null;
+        });
+      if (chosen.id !== ref.id)
+        btn("Use reference", () => {
+          previous = chosen.id;
+          data.version = ref.id;
+        });
+    }
+    const select = node("select");
+    select.setAttribute("aria-label", "Preview catalog version");
+    select.disabled = loading;
+    select.append(new Option("Browse all versions…", ""));
+    for (const d of map.designs)
+      select.append(
+        new Option(
+          "V" +
+            d.id +
+            " · " +
+            d.parts.wideband +
+            " · " +
+            d.parts.front_sub +
+            " · " +
+            d.parts.subwoofer +
+            " · " +
+            money(d.price),
+          d.id,
+        ),
+      );
+    select.onchange = () => {
+      preview = Number(select.value) || null;
+      compare();
+    };
+    panel.append(status, tools, table, delta, select);
+    if (data.version && !find(data.version))
+      panel.prepend(
+        node("p", "Saved version unavailable. Showing the reference."),
+      );
+    if (!d.classList.contains("design"))
+      $("#toggle").textContent =
+        (pending ? "Preview" : "Design") +
+        " V" +
+        shown.id +
+        " · Compare & brief";
+  }
   function show() {
+    compare();
     $("#car").textContent = data.e90 ? vehicle : "Your vehicle";
     $("#pick").hidden = data.e90;
     $("#spec").hidden = !data.e90;
@@ -109,7 +279,9 @@ export async function openKit(access = null) {
     const prompts = $("#prompts");
     prompts.replaceChildren();
     const picks = data.turns.length
-      ? []
+      ? data.e90
+        ? ["Try two PRV front subs", "Preview Morel", "What changed?"]
+        : []
       : data.e90
         ? [
             "Harsh on the highway",
@@ -130,7 +302,7 @@ export async function openKit(access = null) {
   function state(value) {
     loading = value;
     for (const el of shadow.querySelectorAll(
-      "button:not(#close):not(#toggle),textarea",
+      "select,button:not(#close):not(#toggle),textarea",
     ))
       el.disabled = value;
   }
@@ -176,6 +348,7 @@ export async function openKit(access = null) {
       )
     )
       return;
+    preview = previous = null;
     data = blank();
     data.e90 = !!access;
     ask.value = "";
@@ -195,7 +368,12 @@ export async function openKit(access = null) {
         JSON.stringify({
           at: Date.now(),
           vehicle: data.e90 ? vehicle : "",
-          message: data.brief || data.turns.at(-1)?.question || "",
+          message:
+            (data.e90 && map
+              ? "Wideband IB study V" +
+                (find(data.version)?.id || map.id) +
+                " · fit review needed.\n"
+              : "") + (data.brief || data.turns.at(-1)?.question || ""),
         }),
       );
       location.assign("/enquire#kit");
@@ -221,6 +399,10 @@ export async function openKit(access = null) {
       /\b(different car|another vehicle|not an? (BMW )?E90)\b/i.test(question)
     )
       data.e90 = false;
+    if (!data.e90) {
+      delete data.version;
+      preview = previous = null;
+    }
     state(true);
     say("Kit is thinking…");
     try {
@@ -231,6 +413,7 @@ export async function openKit(access = null) {
         cache: "no-store",
         body: JSON.stringify({
           question,
+          version: data.e90 ? preview || data.version : undefined,
           e90: data.e90,
           turns: data.turns.slice(-6),
           brief: data.brief,
@@ -240,6 +423,11 @@ export async function openKit(access = null) {
       if (!res.ok || !result.answer)
         throw Error(result.error || "Try again later.");
       if (!host.isConnected) return;
+      if (data.e90) {
+        if (result.preview) preview = result.preview;
+        if (!data.version && map) data.version = map.id;
+        if (result.preview || preview) $("aside").scrollTop = 0;
+      }
       data.turns = [
         ...data.turns.slice(-23),
         { question, answer: result.answer },
@@ -307,6 +495,7 @@ export async function openKit(access = null) {
           !confirm("Replace this open draft with your website conversation?")
         )
           return;
+        preview = previous = null;
         data = { ...transfer, e90: true };
         persist();
         show();
@@ -343,12 +532,13 @@ export async function openKit(access = null) {
         return;
       await access.call({ task: "clear", revision });
       revision = null;
+      preview = previous = null;
       data = { ...blank(), e90: true };
       persist();
       show();
       say("Conversation cleared.");
     });
-    action("Design & compare", () => {
+    action("Explore vehicle catalog", () => {
       close();
       access.explore();
     });

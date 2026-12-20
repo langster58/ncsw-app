@@ -67,11 +67,14 @@
       finish: addon("finish"),
     };
   }
-  function reference(map, group) {
+  function referenceId(group) {
     const temporary =
       !group.base &&
       group.key === "topologies/wideband-ib-front/infinite-baffle";
-    const id = group.base || (temporary ? 109 : null),
+    return { id: group.base || (temporary ? 109 : null), temporary };
+  }
+  function reference(map, group) {
+    const { id, temporary } = referenceId(group),
       s = map.systems.find((x) => x.id === id && x.group === group.key);
     return {
       id,
@@ -79,7 +82,7 @@
       snapshot: s ? describe(map, s, choose(map, s)) : null,
     };
   }
-  const spec = { describe, choose, reference };
+  const spec = { describe, choose, reference, referenceId };
   if (typeof module !== "undefined") module.exports = spec;
   else window.NCSWDesign = spec;
 })();

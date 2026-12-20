@@ -300,3 +300,83 @@ form {
     right: 12px;
   }
 }
+dialog:has(#spec:not([hidden])) {
+  width: min(1130px, 96vw);
+}
+.grid:has(#spec:not([hidden])) {
+  grid-template-columns: 48% 1fr;
+}
+.hold {
+  background: #fff6e3;
+  color: #77450b;
+  border-radius: 10px;
+  padding: 10px 12px;
+  margin-bottom: 14px;
+  font-size: 13px;
+  line-height: 1.45;
+}
+#compare table {
+  border-collapse: collapse;
+  width: 100%;
+  table-layout: fixed;
+  background: white;
+  margin-top: 9px;
+  font-size: 13px;
+  line-height: 1.3;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+#compare td,
+#compare th {
+  padding: 8px;
+  border-bottom: 1px solid #e3eaf1;
+  vertical-align: top;
+}
+#compare th:first-child {
+  width: 23%;
+  font-size: 12px;
+}
+#compare tr:first-child {
+  background: #183048;
+  color: white;
+}
+#compare tr.changed td:first-of-type {
+  background: #d8eeff;
+  color: #064d83;
+  font-weight: 650;
+}
+#compare select {
+  width: 100%;
+  padding: 11px;
+  border: 1px solid #cbd8e3;
+  border-radius: 10px;
+  background: white;
+  font: inherit;
+  color: inherit;
+}
+.tools {
+  display: flex;
+  gap: 7px;
+}
+.tools button {
+  text-align: center;
+}
+.tools button:first-child {
+  background: #075ca0;
+  color: white;
+}
+#prompts {
+  flex-wrap: wrap;
+}
+@media (max-width: 715px) {
+  dialog:has(#spec:not([hidden])) {
+    width: 100%;
+  }
+  #compare td,
+  #compare th {
+    padding: 6px 4px;
+  }
+  #prompts {
+    flex-wrap: nowrap;
+  }
+}
