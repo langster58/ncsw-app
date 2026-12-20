@@ -532,22 +532,21 @@ function renderGarage(root, cars) {
       car.audio,
     ].filter(Boolean);
     if (facts.length) add(panel, "p", facts.join(" · "));
-    add(panel, "button", "Design & compare systems →").onclick = async () => {
+    const systems=add(panel, "button", "Design & compare systems →");
+    systems.onclick = async () => {
       const { openExplorer } = await import("/garage-explorer.mjs");
       if (panel.isConnected) openExplorer(panel, car.id, designRequest);
     };
     if (car.pillarCapture) {
-      const desk=add(panel,"details")
-      add(desk,"summary","Request A-pillar engineering, a fit kit or fabrication")
-      const area=add(desk,"div")
-      desk.ontoggle=async()=>{
-        if(!desk.open)return
-        try{const {openCommission}=await import("/garage-commissions.mjs")
-          if(area.isConnected)await openCommission(area,car.id,request)
-        }catch{area.textContent="Reopen to reload requests."}
-      }
+      const area=add(panel,"div","Opening your BMW…");
       const box = add(panel, "details");
-      box.open = true;
+      panel.append(systems);
+      import("/garage-commissions.mjs").then(({openCommission})=>{
+        if(area.isConnected)return openCommission(area,car.id,request,{
+          photos:()=>{box.open=true;box.scrollIntoView({block:"start"})},
+          systems:()=>systems.click()
+        })
+      }).catch(()=>{area.textContent="Refresh to reload your BMW."});
       add(box, "summary", "A-pillar photos & your installation preview");
       const mount = add(box, "div");
       let opened = false;

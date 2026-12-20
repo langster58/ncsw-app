@@ -1,0 +1,213 @@
+.e90.pillarWork {
+  container-type: inline-size;
+  display: block;
+  font:
+    15px/1.45 system-ui,
+    sans-serif;
+  letter-spacing: normal;
+  color: #162938;
+  background: white;
+  border: 1px solid #c9d7de;
+  border-radius: 20px;
+  margin: 16px 0;
+  scroll-margin-top: 16px;
+}
+.e90 * {
+  box-sizing: border-box;
+  min-width: 0;
+}
+.e90 .trail {
+  background: #152e40;
+  color: #fff;
+  border-radius: 19px 19px 0 0;
+  display: flex;
+  align-items: center;
+  padding: 6px 14px;
+  flex-wrap: wrap;
+  gap: 3px;
+}
+.e90.pillarWork button {
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  cursor: pointer;
+  font: 600 15px/1.3 system-ui;
+  text-align: left;
+  letter-spacing: normal;
+  text-transform: none;
+  color: #195e8a;
+  min-height: 46px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  margin: 0 !important;
+  width: auto;
+  touch-action: manipulation;
+  white-space: normal;
+}
+.e90 .trail button,
+.e90 .trail span {
+  color: white;
+  font-size: 14px;
+  padding: 8px;
+}
+.e90 .trail span {
+  color: #9fe5df;
+}
+.e90 .split {
+  display: grid;
+  grid-template-columns: clamp(184px, 27%, 248px) 1fr;
+}
+.e90 .tree {
+  background: #eff4f7;
+  padding: 12px;
+  border-radius: 0 0 0 20px;
+}
+.e90 .tree button {
+  display: block;
+  width: 100%;
+  color: #254558;
+}
+.e90 .tree .leaf {
+  padding-left: 30px;
+  font-weight: 500;
+}
+.e90 .tree .vehicle {
+  font-weight: 750;
+}
+.e90 .tree .ask {
+  color: #116861;
+}
+.e90 button:hover,
+.e90 .tree [aria-current] {
+  background: #d4e5ef;
+  color: #0b435e;
+}
+.e90 .pane {
+  padding: 22px;
+}
+.e90 .pane h3,
+.e90 .pane h4 {
+  font: bold 26px/1.2 system-ui;
+  letter-spacing: -0.6px;
+  text-transform: none;
+  margin: 0;
+  color: #142e40;
+}
+.e90 .pane h4 {
+  font-size: 20px;
+}
+.e90 .pane p {
+  font: 400 15px/1.45 system-ui !important;
+  color: #435b6c !important;
+  margin: 10px 0 16px;
+  white-space: pre-line;
+}
+.e90 .cards {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+.e90 .mountCard {
+  padding: 12px;
+  border: 1px solid #ccdae2;
+  border-radius: 16px;
+}
+.e90 .mountCard:has([aria-pressed="true"]) {
+  border-color: #00756f;
+  box-shadow: inset 0 0 0 1px #00756f;
+}
+.e90 .art {
+  background: radial-gradient(ellipse at center, #fff, #e6eef2);
+  border-radius: 10px;
+  margin-bottom: 12px;
+}
+.e90 svg {
+  display: block;
+  width: 100%;
+  height: clamp(118px, 24cqw, 180px);
+}
+.e90 .mountCard small {
+  color: #486274;
+}
+.e90 .pane button.pick,
+.e90 .pane button.primary,
+.e90 form button:not([type="button"]) {
+  width: 100%;
+  text-align: center;
+  background: #125784;
+  color: white;
+}
+.e90 button.pick[aria-pressed="true"],
+.e90 .pane form button:not([type="button"]) {
+  background: #006b65;
+}
+.e90 .pane button:hover {
+  filter: brightness(0.87);
+}
+.e90 .pane form.selection,
+.e90 .pane p[role="status"] {
+  padding: 16px;
+  border-radius: 14px;
+  background: #edf7f5;
+  border: none;
+  margin-top: 14px;
+}
+.e90 form label {
+  color: #234354;
+  font: 600 15px system-ui;
+}
+.e90 form select,
+.e90 form textarea {
+  font: 400 16px system-ui;
+  background: white;
+  color: #183344;
+  margin-top: 7px;
+  min-height: 46px;
+}
+.e90 form p:empty {
+  display: none;
+}
+@container (max-width:650px) {
+  .e90 .split {
+    display: block;
+  }
+  .e90 .tree {
+    display: flex;
+    overflow: auto;
+    gap: 5px;
+    padding: 6px;
+    border-radius: 0;
+  }
+  .e90 .tree button {
+    white-space: nowrap;
+    flex: none;
+    width: auto;
+    padding: 10px !important;
+  }
+  .e90 .tree .vehicle {
+    display: none;
+  }
+  .e90 .pane {
+    padding: 13px;
+  }
+  .e90 .mountCard {
+    padding: 8px;
+  }
+  .e90 .cards {
+    gap: 6px;
+  }
+  .e90 .mountCard p {
+    font-size: 13px !important;
+  }
+  .e90 .mountCard button.pick {
+    padding: 7px;
+    font-size: 14px;
+  }
+  .e90 .trail {
+    padding: 4px;
+  }
+  .e90 .trail :is(button, span) {
+    font-size: 13px;
+    padding: 5px;
+  }
+}
