@@ -63,3 +63,14 @@ test("rejects invalid origins, transcripts and requests before inference", async
   );
   assert.equal(res.n, 400);
 });
+test("brief preserves owner wording and never cuts a preference in half", () => {
+  const { ownerBrief } = require("../lib/kit");
+  assert.equal(
+    ownerBrief("Two suitcases", "No cutting."),
+    "Two suitcases\nNo cutting.",
+  );
+  assert.equal(
+    ownerBrief("a".repeat(590), "Do not cut the car."),
+    "a".repeat(590),
+  );
+});

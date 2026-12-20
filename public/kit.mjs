@@ -38,8 +38,8 @@ export async function openKit(access = null) {
  <button data-q="Explain the PRV and Eminence post mount. How visible would it be?">P01 pillar mounts <span>↗</span></button>
  <button data-q="How would one versus two infinite baffle front subs change this design?">Front bass <span>↗</span></button>
  <button data-q="I need my trunk for luggage. What would the rear IB installation change?">Rear bass & cargo <span>↗</span></button>
- <p>Vehicle fit, price and availability need Brett’s review.</p></div>
- <div id="briefbox"><label for="brief">My listening brief</label><textarea id="brief" maxlength="600" rows="5"></textarea><small>Kit updates this after each reply. Edit before sharing.</small></div>
+ <p>P01 is a visible prototype. Vehicle fit, price and availability need Brett’s review.</p></div>
+ <div id="briefbox"><label for="brief">My listening brief</label><textarea id="brief" maxlength="600" rows="5"></textarea><small>Your words, up to 600 characters. Edit before sharing.</small></div>
  <div id="actions"></div><button id="review">Request review →</button><button id="reset">Start over</button></aside>
  <section><button id="toggle" aria-expanded="false">Design & brief</button><div id="history" role="log" aria-label="Conversation"></div>
  <div id="prompts"></div><div id="msg" role="status"></div>
@@ -213,7 +213,8 @@ export async function openKit(access = null) {
     e.preventDefault();
     const question = ask.value.trim();
     if (!question || loading) return;
-    if (/\bE90\b/i.test(question)) data.e90 = true;
+    if (/\bE90\b/i.test(question) || /2010.*328i/i.test(question))
+      data.e90 = true;
     if (
       data.e90 &&
       !access &&
@@ -243,14 +244,18 @@ export async function openKit(access = null) {
         ...data.turns.slice(-23),
         { question, answer: result.answer },
       ];
+      const full =
+        result.brief === data.brief && !data.brief.includes(question);
       data.brief = result.brief;
       ask.value = "";
       persist();
       show();
       say(
-        access
-          ? "Save to Garage to keep these changes."
-          : "Brief updated · saved in this tab",
+        full
+          ? "Brief is full. Edit the brief to add new details."
+          : access
+            ? "Save to Garage to keep these changes."
+            : "Brief updated · saved in this tab",
       );
     } catch (e) {
       say(e.message || "Please try again.");
@@ -369,6 +374,12 @@ else {
   const start = () => openKit();
   root.querySelector("button").onclick = start;
   window.addEventListener("ncsw:kit", start);
+  window.addEventListener("hashchange", () => {
+    if (location.hash === "#kit-e90") {
+      guest.e90 = true;
+      start();
+    }
+  });
   if (location.hash === "#kit-e90") {
     guest.e90 = true;
     start();
