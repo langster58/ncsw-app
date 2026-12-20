@@ -158,7 +158,7 @@ async function route() {
     if (id !== seq) return;
     const title =
       "<small>Professional installation · Cleveland</small><h1>" +
-      esc(x.name) +
+      esc(x.name).replaceAll("-", "‑") +
       "</h1>";
     if (x.choose) {
       page.innerHTML =
@@ -207,8 +207,6 @@ async function route() {
                     '">V' +
                     d.id +
                     " · " +
-                    esc(d.front) +
-                    " · " +
                     esc(d.name) +
                     "</option>",
                 )
@@ -231,8 +229,6 @@ async function route() {
         const d = demo.examples.find((v) => v.sku === e.target.value);
         $("#variant").innerHTML = d
           ? "<p>" +
-            esc(d.front) +
-            " · " +
             esc(d.name) +
             "</p>" +
             link(

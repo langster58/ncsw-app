@@ -273,3 +273,24 @@ summary {
 select {
   max-width: 100%;
 }
+nav svg {
+  display: block;
+  width: 22px;
+  height: 22px;
+  margin: 2px auto 5px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+#page h1 {
+  text-wrap: balance;
+  line-height: 1.08;
+  font-size: clamp(30px, 8vw, 52px);
+}
+#page img[src*="build-honda"] {
+  aspect-ratio: 4/3;
+  object-fit: cover;
+  background: #e1e7ec;
+}

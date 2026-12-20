@@ -9,7 +9,7 @@ export async function picker(root, read, onPick, crv = false) {
     root.append(wrap);
     const label = document.createElement("label"),
       sel = document.createElement("select");
-    const title = ["Year", "Make", "Model", "Trim and body"][i];
+    const title = crv ? "Trim" : ["Year", "Make", "Model", "Trim and body"][i];
     label.textContent = title;
     sel.setAttribute("aria-label", title);
     sel.disabled = true;
@@ -25,7 +25,12 @@ export async function picker(root, read, onPick, crv = false) {
         ),
       );
       for (const item of items)
-        sel.add(new Option(item.label ?? item, item.id ?? item));
+        sel.add(
+          new Option(
+            crv ? item.label.split(" · ")[0] : (item.label ?? item),
+            item.id ?? item,
+          ),
+        );
       sel.disabled = false;
       sel.onchange = () => {
         ++revision;
