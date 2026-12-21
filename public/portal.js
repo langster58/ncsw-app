@@ -594,6 +594,15 @@ function renderGarage(root, cars) {
         add(line, "p", o.service || o.set || "System version " + o.system);
       if (o.warranty)
         add(line, "p", "Warranty start · " + o.warranty.slice(0, 10));
+      if (o.assessment?.length) {
+        const assessment = add(line, "details");
+        add(assessment, "summary", "Vehicle assessment · Intake & delivery");
+        add(assessment, "p", "Your workshop checks and diagnostic findings. A coverage gap means a module could not be compared.");
+        for (const item of o.assessment) {
+          add(assessment, "strong", item.label);
+          add(assessment, "p", item.value);
+        }
+      }
       for (const doc of o.installations) {
         add(line, "h3", doc.title);
         for (const s of doc.sections) {
