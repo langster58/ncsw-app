@@ -241,7 +241,8 @@
       <h1>Remote tuning studio</h1>
       <p>
         Pair two browsers to test a tune. The customer’s browser runs a virtual
-        processor. No vehicle, USB connection or audio is involved.
+        processor. A customer can optionally share microphone levels. No raw
+        audio leaves the browser.
       </p>
       <div class="two">
         <article>
@@ -260,6 +261,14 @@
         </article>
         <article>
           <h2>Customer</h2>
+          <p id="garageLabel">
+            Guest session · Garage customers can also start here from their
+            signed-in vehicle or installation.
+          </p>
+          <label id="shareRow" hidden
+            ><input type="checkbox" id="shareVehicle" /> Share the listed
+            vehicle and order label with the operator for this session.</label
+          >
           <p>
             Enter the private invitation from your operator. It expires in five
             minutes.
@@ -277,10 +286,20 @@
             time.</label
           >
           <button id="join">Join simulation</button>
+          <p>
+            <a href="/NCSW-Connect.zip" download
+              >Download NCSW Connect for Windows</a
+            >
+          </p>
+          <small
+            >Optional unsigned preview · Local connection checks and a desktop
+            shortcut. No DSP writes or unattended access.</small
+          >
         </article>
       </div>
     </div>
     <div id="session" hidden>
+      <p id="identity"></p>
       <div class="row">
         <strong id="role"></strong><small id="time"></small
         ><button class="end" id="end">End session</button>
@@ -306,6 +325,47 @@
       </article>
       <output id="status" aria-live="polite"></output>
       <div id="desk" hidden>
+        <article>
+          <h2>Remote analyzer</h2>
+          <small
+            >31 frequency bands · Relative levels only. Microphone sharing stops when you leave this tab. Readings expire after seven
+            seconds.</small
+          >
+          <div id="micLocal" hidden>
+            <fieldset id="micOptions">
+              <label
+                >Audio input<select id="inputMic">
+                  <option value="">Default microphone</option>
+                </select></label
+              >
+              <label
+                >Optional correction file · Hz and additive dB<input
+                  type="file"
+                  id="correction"
+                  accept=".txt,.cal,.csv"
+              /></label>
+              <p>
+                Only the frequency levels and correction status are shared with
+                the paired operator. They can save readings as CSV. No recording
+                or playback.
+              </p>
+              <div class="row">
+                <button id="startMic">Start microphone sharing</button
+                ><button class="alt" id="testMic">Share synthetic test</button>
+              </div>
+            </fieldset>
+            <button id="stopMic" class="end" disabled>Stop sharing</button
+            ><small id="inputInfo"></small>
+          </div>
+          <output id="rtaLabel"></output>
+          <canvas
+            width="1450"
+            height="310"
+            id="rta"
+            aria-label="Relative frequency spectrum"
+          ></canvas>
+          <button id="capture" class="alt" disabled>Save spectrum CSV</button>
+        </article>
         <nav id="channels" aria-label="Select output"></nav>
         <article>
           <h2 id="output"></h2>
@@ -361,5 +421,6 @@
   </main>
   <script src="/tuning-core.js"></script>
   <script src="/processor.js"></script>
+  <script src="/tuning-rta.js"></script>
   <script src="/tuning.js"></script>
 </html>

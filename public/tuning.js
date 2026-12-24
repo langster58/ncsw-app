@@ -4,6 +4,24 @@
     P = window.Processors;
   const text = (id, v) => ($(id).textContent = v);
   const show = (id, v) => ($(id).hidden = !v);
+  const meter = window.TuningSpectrum;
+  let garage = null;
+  if (location.hash === "#garage") {
+    try {
+      garage = JSON.parse(sessionStorage.getItem("ncsw-tuning-handoff"));
+      sessionStorage.removeItem("ncsw-tuning-handoff");
+      if (!garage || garage.until <= Date.now()) throw Error();
+      text("garageLabel", garage.label);
+      show("shareRow", true);
+    } catch {
+      garage = null;
+      text(
+        "garageLabel",
+        "Garage link expired. Return to Garage or join as a guest.",
+      );
+    }
+    history.replaceState(null, "", location.pathname);
+  }
   let token,
     invite,
     operator,
@@ -39,7 +57,7 @@
   async function api(op, body = {}, secret = token) {
     const r = await fetch("/api/tuning", {
       method: "POST",
-      credentials: "omit",
+      credentials: body.garage ? "same-origin" : "omit",
       cache: "no-store",
       redirect: "error",
       signal: AbortSignal.timeout(8000),
@@ -82,6 +100,7 @@
     $("send").disabled = !dirty || !online || !!pending || !active;
   }
   function finish(msg) {
+    meter.close();
     clearTimeout(timer);
     active = false;
     token = invite = null;
@@ -100,6 +119,10 @@
       throw Error(
         "Check the " + (isOperator ? "operator key." : "invitation code."),
       );
+    if (!isOperator && garage && !$("shareVehicle").checked)
+      throw Error(
+        "Confirm the vehicle label or reopen this page for a guest session.",
+      );
     const selected = $("model").value;
     $(field).value = "";
     $("create").disabled = $("join").disabled = true;
@@ -107,12 +130,21 @@
     try {
       r = await api(
         isOperator ? "create" : "join",
-        isOperator ? { device: selected } : { consent: true },
+        isOperator
+          ? { device: selected }
+          : {
+              consent: true,
+              ...(garage ? { garage: garage.ticket, shareVehicle: true } : {}),
+            },
         value,
       );
     } finally {
       $("create").disabled = $("join").disabled = false;
     }
+    garage = null;
+    show("shareRow", false);
+    text("garageLabel", "Guest session");
+    text("identity", "");
     operator = isOperator;
     device = r.device || selected;
     token = r.token;
@@ -144,6 +176,7 @@
     show("approve", false);
     show("desk", false);
     show("editor", operator);
+    meter.init(!operator, () => api("silence").catch(() => {}));
     poll(token);
   }
   action("create", () => start(true));
@@ -179,10 +212,19 @@
     if (key !== token) return;
     try {
       const previous = pending;
-      const r = await api("poll", { revision }, key);
+      const r = await api("poll", { revision, ...meter.outgoing() }, key);
       if (key !== token || previous !== pending || pending === "sending")
         return;
       if (r.waiting) {
+        if (operator)
+          text(
+            "identity",
+            r.candidate?.vehicle
+              ? "Garage · " + r.candidate.vehicle
+              : r.candidate
+                ? "Guest"
+                : "",
+          );
         if (operator) {
           candidate = r.candidate?.pair;
           text("number", r.candidate?.number || "");
@@ -198,6 +240,7 @@
         }
         return;
       }
+      text("identity", r.vehicle ? "Garage · " + r.vehicle : "Guest session");
       show("pair", false);
       show("desk", true);
       if (!operator && r.pending) {
@@ -244,6 +287,7 @@
       if (operator && pending && !r.pending && r.last !== pending)
         note("Command unconfirmed · review before retrying");
       pending = operator ? r.pending?.id : null;
+      meter.update(revision, r.measurement);
       online = r.online;
       text(
         "status",
@@ -261,6 +305,8 @@
       buttons();
     } catch (e) {
       if (key !== token) return;
+      meter.close();
+      meter.init(!operator, () => api("silence").catch(() => {}));
       online = false;
       buttons();
       if ([403, 410].includes(e.status)) {

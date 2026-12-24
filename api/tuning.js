@@ -11,7 +11,7 @@ const requireOk = (ok, status = 403) => {
 const valid = (s, n = 64) =>
   typeof s === "string" && s.length === n && /^[a-f0-9]+$/.test(s);
 const prefix = "ncsw-sim-v1-";
-async function run(cache, token, b, now) {
+async function run(cache, token, b, now, cookie) {
   const get = (k) => cache.get(prefix + k);
   const set = (k, v, until) =>
     cache.set(prefix + k, v, {
@@ -54,10 +54,22 @@ async function run(cache, token, b, now) {
         !(await get("ended" + sid)) &&
         !(await get("paired" + sid)),
     );
+    let vehicle = null;
+    if ("garage" in b) {
+      requireOk(b.shareVehicle === true);
+      vehicle = await require("../lib/tuning-garage").redeem(
+        cache,
+        b.garage,
+        cookie,
+        now,
+      );
+      requireOk(vehicle);
+    }
     const customer = random(),
       pair = random(16);
     const candidate = {
       pair,
+      vehicle,
       number: String(parseInt(pair.slice(0, 10), 16) % 1000000).padStart(
         6,
         "0",
@@ -74,6 +86,7 @@ async function run(cache, token, b, now) {
       token: customer,
       device: s.device,
       number: candidate.number,
+      vehicle,
       until: s.until,
     };
   }
@@ -104,6 +117,8 @@ async function run(cache, token, b, now) {
         candidate.expires > now &&
         candidate.pair === b.pair,
     );
+    if (candidate.vehicle)
+      await set("vehicle" + sid + candidate.pair, candidate.vehicle, s.until);
     await set("paired" + sid, candidate.pair, s.until);
     return { approved: true };
   }
@@ -116,16 +131,56 @@ async function run(cache, token, b, now) {
     };
   }
   const pulse = "pulse" + sid + paired;
+  const spectrum = "rta" + sid + paired;
+  if (op === "silence") {
+    requireOk(!operator);
+    await cache.delete(prefix + spectrum);
+    return { stopped: true };
+  }
   const pendingKey = "cmd" + sid + paired + "-" + state.revision;
   const queued = await get(pendingKey);
   const pending = queued?.expires > now ? queued : null;
   const online = (await get(pulse)) > now - 12000;
   if (op === "poll") {
+    let measurement = null;
+    if ("measurement" in b) {
+      requireOk(!operator);
+      const m = b.measurement;
+      requireOk(
+        m &&
+          Array.isArray(m.levels) &&
+          m.levels.length === 31 &&
+          m.levels.every((v) => Number.isFinite(v) && v >= -160 && v <= 60) &&
+          ["test", "microphone"].includes(m.source) &&
+          typeof m.corrected === "boolean" &&
+          Number.isInteger(m.revision) &&
+          m.revision === state.revision,
+        400,
+      );
+      await set(
+        spectrum,
+        {
+          levels: m.levels,
+          source: m.source,
+          corrected: m.corrected,
+          revision: m.revision,
+          at: now,
+        },
+        now + 7000,
+      );
+    }
     if (!operator) await set(pulse, now, now + 12000);
+    else {
+      const frame = await get(spectrum);
+      if (frame && frame.at + 7000 > now && frame.revision === state.revision)
+        measurement = frame;
+    }
     return {
       until: s.until,
       revision: state.revision,
       online,
+      measurement,
+      vehicle: (await get("vehicle" + sid + paired)) || null,
       last: state.last,
       ...(b.revision === state.revision ? {} : { project: state.project }),
       ...(pending?.expires > now
@@ -198,7 +253,9 @@ module.exports = async function handler(req, res) {
     const token = /^Bearer ([0-9a-f]{32,64})$/.exec(h.authorization || "")?.[1];
     requireOk(valid(token, req.body.op === "join" ? 32 : 64));
     const { getCache } = require("@vercel/functions");
-    return res.json(await run(getCache(), token, req.body, Date.now()));
+    return res.json(
+      await run(getCache(), token, req.body, Date.now(), h.cookie),
+    );
   } catch (e) {
     return res
       .status([400, 403, 409, 410].includes(e.status) ? e.status : 503)

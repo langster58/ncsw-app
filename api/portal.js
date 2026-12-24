@@ -140,7 +140,7 @@ module.exports = async function handler(req, res) {
       login ||
       logout ||
       approve ||
-      (garage && ["design", "capture", "commission", "advisor"].includes(action))
+      (garage && ["design", "capture", "commission", "advisor", "tuning"].includes(action))
     ) {
       if (
         req.method !== "POST" ||
@@ -252,6 +252,12 @@ module.exports = async function handler(req, res) {
         return json(result.error ? 400 : 200, result);
       }
       const record = await garageRecord(get, grant.customer, buildFields);
+      if (action === "tuning") {
+        const result = await require("../lib/tuning-garage").issue(
+          require("@vercel/functions").getCache(), record, req.body, raw, grant, Date.now()
+        );
+        return result ? json(200, result) : json(403);
+      }
       const docs = record.vehicles.flatMap((car) =>
         car.history.flatMap((o) => o.installations),
       );

@@ -505,6 +505,24 @@ function renderGarage(root, cars) {
     parent.append(el);
     return el;
   }
+  function tuning(parent, car, order) {
+    const button=add(parent,"button",order ? "Tune this installation →" : "Remote tuning →");
+    button.onclick=async()=>{
+      button.disabled=true;
+      try {
+        const r=await request("tuning",{car,order});
+        if (r.status===401) return lock("Sign in again to start tuning.");
+        if(!r.ok)throw Error();
+        const handoff=await r.json();
+        if(!parent.isConnected)return;
+        sessionStorage.setItem("ncsw-tuning-handoff",JSON.stringify(handoff));
+        location.assign("/tuning#garage");
+      } catch {
+        button.textContent="Could not open tuning. Retry";
+        button.disabled=false;
+      }
+    };
+  }
   const designRequest = async (payload) => {
     const response = await request("design", payload);
     if (response.status === 401) {
@@ -534,6 +552,7 @@ function renderGarage(root, cars) {
       car.audio,
     ].filter(Boolean);
     if (facts.length) add(panel, "p", facts.join(" · "));
+    tuning(panel,car.id);
     const systems=add(panel, "button", "Design & compare systems →");
     systems.onclick = async () => {
       const { openExplorer } = await import("/garage-explorer.mjs");
@@ -589,6 +608,7 @@ function renderGarage(root, cars) {
           .filter(Boolean)
           .join(" · "),
       );
+      tuning(line,car.id,o.id);
       if (o.scope) add(line, "p", o.scope);
       else if (o.service || o.system || o.set)
         add(line, "p", o.service || o.set || "System version " + o.system);
