@@ -6,6 +6,7 @@ import { Container, Heading, SpecStrip, colors, fonts, fluid, useFluidPx, type S
 import { SiteNav } from '@/components/SiteNav'
 import { Footer } from '@/components/Footer'
 import { Breadcrumb } from '@/components/Breadcrumb'
+import { StudioStart } from '@/components/StudioStart'
 import { CarPhoto } from '@/components/CarPhoto'
 import { useCarRows, useMounted } from '@/lib/use-car'
 import {
@@ -86,6 +87,7 @@ export default function VehicleScreen() {
                   <Heading level="h2" as={1}>{name}</Heading>
                   <CarPhoto make={rows[0]?.make} model={rows[0]?.model} alt={name} />
                   {facts.length ? <SpecStrip cells={facts} /> : null}
+                  <StudioStart vehicle={rows[0] ? [rows[0].year, rows[0].make, rows[0].model].join(' ') : ''} />
                   {trims.length > 1 ? (
                     <View style={{ gap: 14 }}>
                       <Heading level="h3" as={2}>Which trim is yours?</Heading>

@@ -3,6 +3,7 @@ import { Platform, Pressable, Text, View } from 'react-native'
 import { useViewport } from '@/ui/viewport'
 import { Button, Dropdown, IconClose, colors, fonts, type, useFluidPx } from '@/ui'
 import { fetchMakes, fetchModels, fetchYears, vehicleHref } from '@/lib/packages'
+import { StudioStart } from './StudioStart'
 import { CarPicker, type Car } from './CarPicker'
 
 // VehicleFinder — year, make, model, then straight to the systems for that
@@ -189,6 +190,7 @@ export function VehicleFinder({ nativeID }: { nativeID?: string }) {
       <View {...({ dataSet: { vf: 'row' } } as any)} style={{ flexDirection: 'row', justifyContent: 'flex-end' } as any}>
         <ResetLink disabled={!anyPicked} onPress={reset} />
       </View>
+      {nativeID === 'find' && <StudioStart home vehicle={ready ? [year, make, model].join(' ') : ''} />}
       {error ? (
         <Text style={{ fontFamily: fonts.body, fontSize: noteSize, color: colors.gray } as any}>{error}</Text>
       ) : null}

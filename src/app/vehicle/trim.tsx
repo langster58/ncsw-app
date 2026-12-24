@@ -8,6 +8,7 @@ import {
   Card, Container, Dropdown, Eyebrow, Heading, Metaline, Modal,
   colors, fonts, fluid, useFluidPx,
 } from '@/ui'
+import { StudioStart } from '@/components/StudioStart'
 import { CarPhoto } from '@/components/CarPhoto'
 import { SiteNav } from '@/components/SiteNav'
 import { Footer } from '@/components/Footer'
@@ -291,6 +292,7 @@ export default function TrimScreen() {
                     <CarPhoto make={vehicle?.make ?? a.make} model={vehicle?.model ?? a.model} alt={fullName} />
                   </View>
 
+                  <StudioStart vehicle={vehicle ? (String(vehicle.vehicle_id) === '11692' ? '2025 Chevrolet Silverado 1500 RST Crew Cab' : [fullName, vehicleVariant(vehicle)].filter(Boolean).join(' ')) : [allRows[0].year, allRows[0].make, allRows[0].model].join(' ')} />
                   {questions.length ? (
                     <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap, zIndex: 30 }}>{questions.map(field)}</View>
                   ) : null}
