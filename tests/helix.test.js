@@ -2,7 +2,8 @@ const assert=require('node:assert/strict'),test=require('node:test'),vm=require(
 test('Only the shop can publish. Reads require a current code and exclude other data.',async()=>{
  const pub='a'.repeat(64),code='b'.repeat(32),hash=s=>crypto.createHash('sha256').update(s).digest('hex')
  const mod={},cache=new Map()
- vm.runInNewContext(fs.readFileSync(__dirname+'/../api/helix.js','utf8').replace(/const publisher='[a-f0-9]+'/,"const publisher='"+hash(pub)+"'"),{module:mod,require:k=>k==='node:crypto'?crypto:{getCache:()=>cache}})
+ const pc='c'.repeat(64),pcCode='e'.repeat(32)
+ vm.runInNewContext(fs.readFileSync(__dirname+'/../api/helix.js','utf8').replace(/const windows='[a-f0-9]+'/,"const windows='"+hash(pc)+"'").replace(/const publisher='[a-f0-9]+'/,"const publisher='"+hash(pub)+"'"),{module:mod,require:k=>k==='node:crypto'?crypto:{getCache:()=>cache}})
  async function call(token,body){
    const res={setHeader(){},status(s){this.s=s;return this},json(data){return [this.s||200,data]}}
    return mod.exports({method:'POST',headers:{authorization:'Bearer '+token,'content-length':'200','content-type':'application/json'},body},res)
@@ -19,6 +20,11 @@ test('Only the shop can publish. Reads require a current code and exclude other 
  ;[...cache.values()][0].at-=30000
  assert.equal((await call(code,read))[0],403)
  await call(pub,post)
+ await call(pc,{...post,viewer:hash(pcCode)})
+ assert.equal((await call(code,read))[1].gateway,undefined)
  await call(pub,{op:'stop'})
  assert.equal((await call(code,read))[0],403)
+ assert.equal((await call(pcCode,read))[1].gateway,'Windows direct')
+ await call(pc,{op:'stop'})
+ assert.equal((await call(pcCode,read))[0],403)
 })

@@ -1,0 +1,814 @@
+<!doctype html>
+<html lang=en><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data: blob:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; script-src 'sha256-T5b5zpBNplrod4JEpWdoXDV3uLpBlCT7AWK26vPti7c=' 'sha256-IirFt41bzkIRia56EcU0ygwJb49bn83HrQpn95VOLEQ=' 'sha256-CR+NfWlUOxVGGZ9UjL1Jm2pWe6FrQrgpmBov5dey09U=' 'sha256-3t+fl9h4G8zHpiD6uDQckrUJcryAjPlR+mxxHAmwJww=' 'sha256-cuydWJgYKseGbgiSrNcpXYhG9o/LEWKLa0aqreG4hco=' 'sha256-yyGQqLXevN8mqsIYyMGsTMegDZY2Nr848yTGRS80j5A='"><title>NCSW / DSP Tuner</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#eeefeb;color:#181b1a;font:14px -apple-system,BlinkMacSystemFont,Arial,sans-serif;--accent:#ff6132;--line:#dadcd6}
+header,.row,nav,footer{display:flex;align-items:center;gap:10px;flex-wrap:wrap}header{background:#171a19;color:white;padding:16px 3vw}header strong{letter-spacing:-1.5px;font-size:23px}header span{color:#bfc3bd}i{display:inline-block;width:7px;height:7px;border-radius:100%;background:#ff6132;margin-right:6px}
+.push{margin-left:auto}button,select,input{font:inherit;border:1px solid #cdd0cb;background:white;color:inherit;border-radius:5px;padding:9px 11px;min-width:0}button,select{cursor:pointer}button:hover{border-color:#f65b24;color:#ce400f}button:disabled{opacity:.4;cursor:default}header button{background:transparent;border-color:#535753}.primary{background:var(--accent);color:#191919;border:1px solid var(--accent);font-weight:600}.primary:hover{background:#fe805d;color:black}
+main{width:94%;max-width:1550px;margin:auto}nav{margin:24px 0 20px}#name{font-size:clamp(24px,3vw,42px);font-weight:600;letter-spacing:-.05em;background:none;border-color:transparent;padding:0;flex:1;min-width:210px}#name:hover{border-color:#bbb}
+.layout{display:grid;grid-template-columns:215px 1fr 265px;gap:14px;align-items:start}section,aside{background:white;border:1px solid var(--line);border-radius:9px;overflow:hidden;min-width:0}h2,small,footer,#status{font:12px ui-monospace,monospace;letter-spacing:.035em}h2{margin:0;text-transform:uppercase;color:#676c66}article,.pad{padding:18px}.channel{width:100%;display:flex;align-items:center;text-align:left;border:0;border-radius:0;border-top:1px solid var(--line);gap:12px;padding:16px 12px}.channel b{font:600 17px monospace;border:1px solid #ddd;padding:6px 9px;border-radius:4px}.channel span{overflow-wrap:anywhere}.channel small{display:block;margin-top:5px;color:#747973}.selected{background:#202422;color:white}.selected b{background:var(--accent);border-color:transparent;color:black}.selected small{color:#ccc}
+.chart{background:#191e1c;color:white;padding:18px 16px 8px}.chart select{background:#2c312f;color:white;border:1px solid #484e4b;font-size:12px}.chart small{color:#bbc3bc}canvas{display:block;width:100%;height:290px}#bands{padding:0 18px 14px}.band{display:grid;grid-template-columns:26px repeat(3,1fr) 34px;gap:7px;align-items:center;margin:7px 0}.band input{width:100%;font-family:monospace}.band button{padding:8px}.band small{color:#656963}.controls label{display:grid;gap:6px;margin:15px 0;color:#515751}.controls input,.controls select{color:#151715;width:100%}hr{border:0;border-top:1px solid var(--line);margin:20px 0}p,footer{color:#626961;line-height:1.5}footer{margin:15px 0}#status{color:#ab3715;min-height:18px;margin:12px 0}.empty{padding:14px 0}#out{font-size:18px;overflow-wrap:anywhere}#read{color:#ff8054}
+@media(max-width:1020px){.layout{grid-template-columns:1fr 235px}aside{grid-column:1/-1}#outputs{display:flex;overflow:auto}.channel{min-width:145px;padding:10px}aside .pad{display:none}}
+@media(max-width:720px){.layout{display:flex;flex-direction:column}.layout>*{width:100%}header span{display:none}#name{flex-basis:100%}canvas{height:230px}.band input{padding:7px 3px}}
+#paper{display:none}
+@media print{body{background:white}body>header,main{display:none}#paper{display:block}#paper article{break-inside:avoid;border-top:1px solid #aaa;padding:12px 0}#paper pre{font-size:12px;line-height:1.5}}
+#curveInfo{display:block;margin-top:9px;line-height:1.5}.filterOptions{display:grid;grid-template-columns:1fr auto;gap:6px}.filterOptions select{padding:8px 5px;font-size:13px}.filterOptions select:first-child{min-width:0}.controls #filters label{margin-bottom:6px}.controls #filters{margin-bottom:10px}
+dialog::backdrop{background:#0b1413a8}#lab{margin:0 0 16px;background:white;border:1px solid var(--line);border-radius:9px}
+#lab summary{cursor:pointer;padding:15px;font-weight:600}#lab summary small{margin-left:10px;font-weight:400}
+#lab .labGrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,375px),1fr));gap:20px;padding:0 16px 16px}
+#lab p,#lab small{line-height:1.5;color:#58655f}#lab input[type=number]{width:88px}
+#lab .row{margin:8px 0}#lab output{display:block;line-height:1.6;white-space:pre-line}
+#lab .arrivals{display:grid;grid-template-columns:repeat(auto-fit,minmax(165px,1fr));gap:8px}
+#lab img{max-width:100%}#lab label{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+#lab img:not([src]){display:none}
+#live{margin-top:18px}#live .pad{display:grid;gap:12px;padding:16px 18px}
+#live p{margin:0}#live .rack{background:#f7f8f5;border-top:1px solid var(--line)}
+#live h2{color:#464b45}#live select{max-width:100%}
+#live .tag{font:600 12px ui-monospace,monospace;background:#e6eee9;color:#275643;border-radius:4px;padding:6px 9px}
+#live output{line-height:1.5}#delta{max-height:200px;overflow:auto}
+#delta div{display:grid;grid-template-columns:minmax(100px,1fr) 2fr 2fr;gap:10px;padding:8px 0;border-top:1px solid var(--line);font:12px/1.4 ui-monospace,monospace;overflow-wrap:anywhere}
+#live [hidden]{display:none}#micStatus{color:#41564e}#live meter{width:92px}
+#live details summary{cursor:pointer;font-weight:600}
+#live #telemetry{white-space:pre-wrap;font:12px/1.6 ui-monospace,monospace}
+</style>
+<header><strong>NCSW</strong> / DSP Tuner <span id=mode><i></i>Offline</span><button class=push id=demo>Example</button><button id=open>Open</button><button id=sheet>Setup sheet</button><button id=save class=primary>Save project</button></header>
+<main>
+<section id=live hidden>
+<div class=pad>
+<div class=row><h2>Draft tuning</h2><span class=tag id=linkState>Local draft</span><strong id=liveModel></strong>
+<button id=inspect class=push>Check Windows host</button><button id=unlink hidden>Disconnect</button>
+<button id=simulate>Start simulation</button></div>
+<output id=liveStatus role=status></output>
+<div id=telemetry hidden></div>
+<div class=row id=simTools hidden><button id=readSim>Read simulated tune</button><button id=snapSim>Save snapshot</button><button id=backSim>Restore baseline</button><button class="push primary" id=applySim disabled>Apply to simulation</button></div>
+<div id=delta hidden></div>
+</div>
+</section><section id=bridge hidden style="margin-top:15px" class=pad>
+<div class=row><strong id=vendor></strong><span id=which></span>
+<select id=param aria-label="Application parameter"><option value=gain>Gain (dB)</option><option value=delay>Delay (ms)</option></select>
+<button id=bind>Read field</button><button id=copyValue disabled>Use in project</button>
+<button id=applyValue class=primary disabled>Apply project value</button></div>
+<p id=instructions></p><div id=feedback role=status aria-live=polite></div>
+</section>
+<nav><input id=name aria-label="Project name" maxlength=60><select id=device aria-label="New project profile"></select><button id=reset>New</button><button id=undo>Undo</button><button id=redo>Redo</button></nav>
+<details style="margin-bottom:16px"><summary style="cursor:pointer">Choose a Zapco by output count and source</summary>
+<div class="row pad"><label>Required outputs <input id=needed type=number min=1 max=8 value=6></label>
+<label><input id=otg type=checkbox checked> USB OTG phone audio required</label>
+<strong id=pick></strong><button id=startZap>New Zapco project</button></div>
+<p>Count independent DSP outputs, including subs. All three have four powered channels. Without an OTG requirement, the Duke is the lower-priced option. Confirm source and amplifier fit before installation.</p></details>
+<div id=source style="margin-bottom:14px"></div>
+<details id=lab><summary>Calibration studio <small>RTA files · Auto EQ · Time alignment</small></summary>
+<div class=labGrid>
+<div><h2>RTA &amp; Auto EQ · <span id=calOutput></span></h2>
+<p>Load an unequalized response from REW or CSV with Hz and dB columns. Select a reference on the graph below or leave it flat. The offline fit cuts peaks by up to 6 dB within the output passband.</p>
+<div class=row><button id=loadTrace>Load RTA</button><input hidden type=file id=traceFile accept=".json,.csv,.txt,.png"><button id=saveTrace disabled>Save RTA</button><button id=clearTrace disabled>Clear</button></div>
+<small id=traceName>No measurement loaded</small><img id=traceImage alt="Saved HELIX plot">
+<div class=row><label>From Hz <input type=number id=calLow min=20 max=20000 value=20></label><label>To Hz <input type=number id=calHigh min=20 max=20000 value=20000></label><label>Bands <input type=number min=1 max=12 id=calCount value=6></label></div>
+<div class=row><button id=fitEq disabled>Preview Auto EQ</button><button id=useEq class=primary disabled>Replace project EQ</button></div>
+<output id=fitResult></output></div>
+<div><h2>Automatic time alignment</h2>
+<p>Enter distances to the listening position or arrival times with existing delays bypassed. Blank outputs stay unchanged. For impulse analysis use a synchronized WAV with one impulse response per output, starting at A. Check peaks for reflections.</p>
+<div class=row><select aria-label="Alignment units" id=arrivalUnit><option value=cm>Centimeters</option><option value=in>Inches</option><option value=ms>Arrival time (ms)</option></select><button id=loadImpulse>Analyze impulse WAV</button><input type=file hidden accept=".wav" id=impulseFile></div>
+<div id=arrivals class=arrivals></div>
+<div class=row><button id=alignPreview>Calculate delays</button><button class=primary disabled id=alignUse>Apply project delays</button></div><output id=alignResult></output></div>
+</div></details>
+<div class=layout>
+<aside><div class=pad><h2 id=count></h2></div><div id=outputs></div></aside>
+<section><div class=chart><div class=row><b id=out></b><small class=push id=read></small></div>
+<small id=curveInfo></small><canvas id=plot aria-label="Calculated electrical response in dB from 20 Hz to 20 kHz"></canvas>
+<div class=row><small><i></i>Electrical response</small><select class=push id=target aria-label="Draft acoustic reference"><option value="">No reference</option><option value=SQ>Draft · SQ</option><option value=LaidBack>Draft · Laid back</option><option value=BassHeavy>Draft · Bass-heavy</option></select></div></div>
+<div class="row pad"><h2>Parametric EQ</h2><button class=push id=add>+ Band</button></div><div id=bands></div>
+<div class="row pad" style="border-top:1px solid var(--line)"><button id=importEQ>Load REW EQ</button><button id=exportEQ>Export REW EQ ↓</button></div></section>
+<section class="controls pad"><h2>Output settings</h2><div id=settings></div><hr><h2>Crossovers</h2><div id=filters></div><small>0 Hz switches a filter off</small></section>
+</div>
+<div id=status role=status></div>
+<footer id=note></footer>
+<input type=file hidden id=file>
+</main><div id=paper></div>
+<script>const targets={"BassHeavy": [[20.0, 20.0], [21.189, 20.07], [22.449, 20.14], [23.784, 20.21], [25.198, 20.28], [26.697, 20.36], [28.284, 20.43], [29.966, 20.5], [31.748, 19.81], [33.636, 19.11], [35.636, 18.41], [37.755, 17.7], [40.0, 17.0], [42.379, 16.22], [44.898, 15.45], [47.568, 14.67], [50.397, 13.85], [53.394, 12.74], [56.569, 11.63], [59.932, 10.52], [63.496, 9.42], [67.272, 8.31], [71.272, 7.21], [75.51, 6.1], [80.0, 5.0], [84.757, 4.87], [89.797, 4.74], [95.137, 4.61], [100.794, 4.45], [106.787, 4.08], [113.137, 3.71], [119.865, 3.34], [126.992, 2.97], [134.543, 2.61], [142.544, 2.24], [151.02, 1.87], [160.0, 1.5], [169.514, 1.11], [179.594, 0.72], [190.273, 0.34], [201.587, 0.0], [213.574, 0.0], [226.274, 0.0], [239.729, 0.0], [253.984, 0.0], [269.087, 0.0], [285.088, 0.0], [302.04, 0.0], [320.0, 0.0], [339.028, 0.0], [359.188, 0.0], [380.546, 0.0], [403.175, 0.0], [427.149, 0.0], [452.548, 0.0], [479.458, 0.0], [507.968, 0.0], [538.174, 0.0], [570.175, 0.0], [604.08, 0.0], [640.0, 0.0], [678.056, 0.0], [718.376, 0.0], [761.093, 0.0], [806.349, 0.0], [854.298, 0.0], [905.097, 0.0], [958.917, 0.0], [1015.937, 0.0], [1076.347, 0.0], [1140.35, 0.0], [1208.159, 0.0], [1280.0, 0.0], [1356.113, 0.0], [1436.751, 0.0], [1522.185, 0.0], [1612.699, 0.0], [1708.595, 0.0], [1810.193, 0.0], [1917.833, 0.0], [2031.873, -0.05], [2152.695, -0.21], [2280.701, -0.38], [2416.318, -0.55], [2560.0, -0.71], [2712.226, -0.88], [2873.503, -1.05], [3044.37, -1.21], [3225.398, -1.38], [3417.19, -1.55], [3620.387, -1.71], [3835.666, -1.88], [4063.747, -2.05], [4305.39, -2.21], [4561.401, -2.38], [4832.636, -2.55], [5120.0, -2.71], [5424.451, -2.88], [5747.006, -3.05], [6088.74, -3.21], [6450.796, -3.38], [6834.38, -3.55], [7240.773, -3.71], [7671.332, -3.88], [8127.493, -4.05], [8610.779, -4.21], [9122.803, -4.38], [9665.273, -4.55], [10240.0, -4.71], [10848.902, -4.88], [11494.011, -5.05], [12177.481, -5.21], [12901.592, -5.38], [13668.76, -5.55], [14481.547, -5.71], [15342.664, -5.88], [16254.987, -6.07], [17221.559, -6.33], [18245.606, -6.59], [19330.546, -6.85]], "LaidBack": [[20.0, 14.23], [21.189, 14.2], [22.449, 14.12], [23.784, 14.0], [25.198, 13.84], [26.697, 13.65], [28.284, 13.42], [29.966, 13.14], [31.748, 12.82], [33.636, 12.44], [35.636, 12.02], [37.755, 11.57], [40.0, 11.11], [42.379, 10.63], [44.898, 10.14], [47.568, 9.64], [50.397, 9.12], [53.394, 8.59], [56.569, 8.03], [59.932, 7.45], [63.496, 6.85], [67.272, 6.24], [71.272, 5.61], [75.51, 4.98], [80.0, 4.37], [84.757, 3.79], [89.797, 3.28], [95.137, 2.84], [100.794, 2.48], [106.787, 2.2], [113.137, 1.98], [119.865, 1.79], [126.992, 1.6], [134.543, 1.41], [142.544, 1.21], [151.02, 0.99], [160.0, 0.77], [169.514, 0.54], [179.594, 0.32], [190.273, 0.13], [201.587, -0.02], [213.574, -0.13], [226.274, -0.22], [239.729, -0.29], [253.984, -0.36], [269.087, -0.42], [285.088, -0.49], [302.04, -0.55], [320.0, -0.62], [339.028, -0.69], [359.188, -0.77], [380.546, -0.85], [403.175, -0.94], [427.149, -1.03], [452.548, -1.12], [479.458, -1.22], [507.968, -1.33], [538.174, -1.44], [570.175, -1.56], [604.08, -1.68], [640.0, -1.81], [678.056, -1.95], [718.376, -2.09], [761.093, -2.24], [806.349, -2.4], [854.298, -2.57], [905.097, -2.74], [958.917, -2.92], [1015.937, -3.12], [1076.347, -3.32], [1140.35, -3.53], [1208.159, -3.75], [1280.0, -3.98], [1356.113, -4.22], [1436.751, -4.47], [1522.185, -4.72], [1612.699, -4.97], [1708.595, -5.22], [1810.193, -5.46], [1917.833, -5.71], [2031.873, -5.97], [2152.695, -6.25], [2280.701, -6.55], [2416.318, -6.86], [2560.0, -7.16], [2712.226, -7.44], [2873.503, -7.68], [3044.37, -7.84], [3225.398, -7.91], [3417.19, -7.89], [3620.387, -7.79], [3835.666, -7.67], [4063.747, -7.55], [4305.39, -7.45], [4561.401, -7.37], [4832.636, -7.3], [5120.0, -7.25], [5424.451, -7.19], [5747.006, -7.14], [6088.74, -7.09], [6450.796, -7.05], [6834.38, -7.0], [7240.773, -6.96], [7671.332, -6.92], [8127.493, -6.88], [8610.779, -6.85], [9122.803, -6.83], [9665.273, -6.83], [10240.0, -6.84], [10848.902, -6.89], [11494.011, -6.96], [12177.481, -7.06], [12901.592, -7.18], [13668.76, -7.31], [14481.547, -7.46], [15342.664, -7.6], [16254.987, -7.74], [17221.559, -7.87], [18245.606, -7.98], [19330.546, -8.06]], "SQ": [[20.0, 10.0], [21.189, 10.07], [22.449, 10.14], [23.784, 10.21], [25.198, 10.28], [26.697, 10.36], [28.284, 10.43], [29.966, 10.5], [31.748, 10.2], [33.636, 9.9], [35.636, 9.6], [37.755, 9.3], [40.0, 9.0], [42.379, 8.74], [44.898, 8.48], [47.568, 8.22], [50.397, 7.98], [53.394, 7.82], [56.569, 7.66], [59.932, 7.5], [63.496, 7.01], [67.272, 6.51], [71.272, 6.0], [75.51, 5.5], [80.0, 5.0], [84.757, 4.87], [89.797, 4.74], [95.137, 4.61], [100.794, 4.45], [106.787, 4.08], [113.137, 3.71], [119.865, 3.34], [126.992, 2.97], [134.543, 2.61], [142.544, 2.24], [151.02, 1.87], [160.0, 1.5], [169.514, 1.11], [179.594, 0.72], [190.273, 0.34], [201.587, 0.0], [213.574, 0.0], [226.274, 0.0], [239.729, 0.0], [253.984, 0.0], [269.087, 0.0], [285.088, 0.0], [302.04, 0.0], [320.0, 0.0], [339.028, 0.0], [359.188, 0.0], [380.546, 0.0], [403.175, 0.0], [427.149, 0.0], [452.548, 0.0], [479.458, 0.0], [507.968, 0.0], [538.174, 0.0], [570.175, 0.0], [604.08, 0.0], [640.0, 0.0], [678.056, 0.0], [718.376, 0.0], [761.093, 0.0], [806.349, 0.0], [854.298, 0.0], [905.097, 0.0], [958.917, 0.0], [1015.937, 0.0], [1076.347, 0.0], [1140.35, 0.0], [1208.159, 0.0], [1280.0, 0.0], [1356.113, 0.0], [1436.751, 0.0], [1522.185, 0.0], [1612.699, 0.0], [1708.595, 0.0], [1810.193, 0.0], [1917.833, 0.0], [2031.873, -0.05], [2152.695, -0.21], [2280.701, -0.38], [2416.318, -0.55], [2560.0, -0.71], [2712.226, -0.88], [2873.503, -1.05], [3044.37, -1.21], [3225.398, -1.38], [3417.19, -1.55], [3620.387, -1.71], [3835.666, -1.88], [4063.747, -2.05], [4305.39, -2.21], [4561.401, -2.38], [4832.636, -2.55], [5120.0, -2.71], [5424.451, -2.88], [5747.006, -3.05], [6088.74, -3.21], [6450.796, -3.38], [6834.38, -3.55], [7240.773, -3.71], [7671.332, -3.88], [8127.493, -4.05], [8610.779, -4.21], [9122.803, -4.38], [9665.273, -4.55], [10240.0, -4.71], [10848.902, -4.88], [11494.011, -5.05], [12177.481, -5.21], [12901.592, -5.38], [13668.76, -5.55], [14481.547, -5.71], [15342.664, -5.88], [16254.987, -6.07], [17221.559, -6.33], [18245.606, -6.59], [19330.546, -6.85]]};</script><script>'use strict';
+const profiles={
+ msix:{name:'HELIX M SIX DSP',rate:48000,count:10},
+ dsp3s:{name:'HELIX DSP.3S',rate:96000,count:8},
+ mini:{name:'HELIX DSP MINI MK2',rate:96000,count:6},
+ 'zapco-hb-46-ii-4a':{name:'Zapco HB 46 II 4A',rate:48000,count:6,bands:31,otg:true},
+ 'zapco-hb-48-adsp':{name:'Zapco HB 48 ADSP · Duke',rate:48000,count:8,bands:31,estimated:true},
+ 'zapco-hb-48-ii-4a':{name:'Zapco HB 48 II 4A',rate:48000,count:8,bands:31,otg:true},
+ generic:{name:'Generic 8 out',rate:48000,count:8}
+};
+function chooseZapco(outputs,otg){
+ check(Number.isInteger(outputs)&&outputs>=1&&outputs<=8,'Choose 1–8 outputs');
+ return otg?(outputs<=6?'zapco-hb-46-ii-4a':'zapco-hb-48-ii-4a'):'zapco-hb-48-adsp';
+}
+const limits={gain:[-60,6,.1],delay:[0,30,.01],hz:[20,20000,.1],db:[-15,6,.1],q:[.1,20,.01]};
+function preset(device='mini'){
+ return {format:'NCSW/1',device,name:'Untitled session',channels:Array.from({length:profiles[device].count},(_,i)=>({
+ name:'Output '+String.fromCharCode(65+i),gain:0,delay:0,invert:false,hp:0,lp:0,bands:[]}))};
+}
+function check(ok,msg){if(!ok)throw Error(msg)}
+function range(value,key){
+ const [min,max]=limits[key];
+ check(Number.isFinite(value)&&value>=min&&value<=max,key+' must be between '+min+' and '+max);
+}
+function labelOK(v){return typeof v==='string'&&v.trim()&&v.length<=60&&!/[\x00-\x1f]/.test(v)}
+function validate(p){
+ check(p?.format==='NCSW/1'&&Object.hasOwn(profiles,p.device)&&typeof p.device==='string'&&labelOK(p.name)&&Array.isArray(p.channels)&&p.channels.length===profiles[p.device].count,'Invalid NCSW project or channel count');
+ const maxBands=profiles[p.device].bands||30;
+ check(p.otg===undefined||p.otg===false||(p.otg===true&&profiles[p.device].otg),'USB OTG is unconfirmed on this profile');
+ for(const c of p.channels){
+  check(labelOK(c.name)&&typeof c.invert==='boolean'&&Array.isArray(c.bands)&&c.bands.length<=maxBands,'Check output names, polarity and band count');
+  range(c.gain,'gain');range(c.delay,'delay');
+  for(const k of ['hp','lp']){
+   if(c[k]!==0)range(c[k],'hz');
+   const {family,slope,q}=shape(c,k);
+   check(typeof family==='string'&&Object.hasOwn(crossoverSlopes,family)&&crossoverSlopes[family].includes(slope),'Invalid crossover type or slope');
+   check(family==='Self-define'?Number.isFinite(q)&&q>=.5&&q<=2&&Number.isInteger(q*10):q==null,'Invalid crossover Q');
+  }
+  check(!c.hp||!c.lp||c.hp<c.lp,'High-pass frequency must be below low-pass');
+  for(const b of c.bands)for(const k of ['hz','db','q'])range(b[k],k);
+ }
+ return p;
+}
+function readEQ(s){
+ const bands=[];
+ check(/^Equaliser:\s*Generic\s*$/im.test(s),'Choose a REW Generic filter settings text file');
+ for(const line of s.split(/\r?\n/)){
+  if(!/^\s*Filter\b/i.test(line)||/^\s*Filter Settings file\s*$/i.test(line))continue;
+  if(/^\s*Filter\s*\d+:\s*(OFF\b|ON\s+None\s*$)/i.test(line))continue;
+  const m=line.match(/^\s*Filter\s*\d+:\s*ON\s+PK\s+Fc\s+([\d.]+)\s+Hz\s+Gain\s+([-+\d.]+)\s+dB\s+Q\s+([\d.]+)\s*$/i);
+  check(m,'Unsupported filter. Only active PK bands can be imported.');
+  bands.push({hz:+m[1],db:+m[2],q:+m[3]});
+ }
+ check(bands.length,'No active peak filters found');
+ return bands;
+}
+function writeEQ(c){
+ check(c.bands.length,'Add an EQ band before exporting');
+ return ['Filter Settings file','','Room EQ V5.20 compatible (NCSW)','Dated: '+new Date().toUTCString(),'','Equaliser: Generic',c.name,'Notes: Peak filters only','',...c.bands.map((b,i)=>'Filter '+String(i+1).padStart(2)+': ON  PK       Fc '+b.hz+' Hz  Gain '+b.db+' dB  Q '+b.q),''].join('\r\n');
+}
+// Cutoffs stay numeric (zero means off) for compatibility with NCSW/1 files.
+const crossoverSlopes={
+ Butterworth:[6,12,18,24,30,36,42],Bessel:[6,12,18,24,30,36,42],
+ 'Tschebyc.':[6,12,18,24,30,36,42],Linkwitz:[12,24,36],'Self-define':[12]
+};
+function shape(c,k){return c[k+'Filter']??{family:'Linkwitz',slope:24,q:null}}
+function familyName(name){return ({'Tschebyc.':'Chebyshev',Linkwitz:'Linkwitz-Riley','Self-define':'Custom Q'})[name]||name}
+function filterText(c,k){
+ if(!c[k])return 'Off';
+ const {family,slope,q}=shape(c,k);
+ return c[k]+' Hz '+familyName(family)+' '+slope+' dB/oct'+(q?' · Q '+q:'');
+}
+function setCrossover(c,k,v){
+ c[k]=v.slope?v.hz:0;
+ c[k+'Filter']={family:v.family,slope:v.slope||24,q:v.q};
+}
+// Phase-normalized reverse Bessel polynomial, evaluated at j*x via Horner's method.
+function besselMagnitude(n){
+ let a=[1],b=[1,1];
+ for(let i=2;i<=n;i++){
+  const next=Array.from({length:i+1},(_,k)=>(2*i-1)*(b[k]||0)+(a[k-2]||0));
+  a=b;b=next;
+ }
+ const scale=b[0]**(1/n);
+ return x=>{
+  const z=x*scale;
+  let re=0,im=0;
+  for(let i=n;i>=0;i--)[re,im]=[b[i]-im*z,re*z];
+  return 20*Math.log10(b[0]/Math.hypot(re,im));
+ };
+}
+function crossoverDb({family,slope,q}){
+ const n=slope/6;
+ switch(family){
+  case 'Butterworth':return x=>-10*Math.log10(1+x**(2*n));
+  case 'Linkwitz':return x=>-20*Math.log10(1+x**n);
+  case 'Self-define':return x=>-20*Math.log10(Math.hypot(1-x*x,x/q));
+  case 'Bessel':return besselMagnitude(n);
+  case 'Tschebyc.':{
+   // Type I with 1 dB passband ripple, unity at the passband peaks.
+   const epsilon2=10**.1-1;
+   return x=>{
+    let a=1,b=x;
+    for(let k=2;k<=n;k++)[a,b]=[b,2*x*b-a];
+    return -10*Math.log10(1+epsilon2*b*b);
+   };
+  }
+  default:throw Error('Unknown filter family');
+ }
+}
+
+function response(c,rate){
+ const warp=f=>Math.tan(Math.PI*f/rate);
+ const filters=['hp','lp'].filter(k=>c[k]).map(k=>{
+  const fc=warp(c[k]),db=crossoverDb(shape(c,k));
+  return x=>db(k==='hp'?fc/x:x/fc);
+ });
+ const peaks=c.bands.map(b=>({...b,a:10**(b.db/40),w:warp(b.hz)}));
+ return f=>{
+  const x=warp(f);
+  let db=c.gain;
+  for(const filter of filters)db+=filter(x);
+  for(const {w,q,a} of peaks){
+   const t=((w/x-x/w)*q)**2;
+   db+=10*Math.log10((t+a*a)/(t+1/(a*a)));
+  }
+  return db;
+ };
+}
+if(typeof module!=='undefined')module.exports={chooseZapco,preset,validate,readEQ,writeEQ,response,shape,setCrossover,crossoverSlopes,filterText};
+</script><script>'use strict';
+// Offline calculations. No audio input or playback.
+function readTrace(text){
+ const raw=text.trim();
+ let points;
+ if(raw.startsWith('{')){
+  const file=JSON.parse(raw);
+  check(file.format==='NCSW-RTA/1','Select an NCSW RTA file');
+  points=file.points;
+ }else{
+  points=[];
+  for(const line of raw.split(/\r?\n/)){
+   if(!/^\s*[-+.\d]/.test(line))continue;
+   const fields=line.trim().split(/[\s,;]+/);
+   const [hz,db]=fields.map(Number);
+   check(fields.length>=2&&fields[1]!==''&&Number.isFinite(hz)&&Number.isFinite(db)&&hz>=0,'Expected frequency in Hz and level in dB');
+   if(hz>=20&&hz<=20000)points.push([hz,db]);
+  }
+ }
+ check(Array.isArray(points)&&points.length>=3&&points.length<=100000,'Need 3–100,000 samples in the 20 Hz–20 kHz range');
+ let last=0;
+ for(const p of points){
+  check(Array.isArray(p)&&p.length===2&&p.every(Number.isFinite)&&p[0]>last&&p[0]>=20&&p[0]<=20000&&Math.abs(p[1])<=300,'Check frequency order, range and dB values');
+  last=p[0];
+ }
+ return points;
+}
+function interpolate(points,f){
+ let l=0,r=points.length-1;
+ if(f<=points[l][0])return points[l][1];
+ if(f>=points[r][0])return points[r][1];
+ while(r-l>1){const m=(l+r)>>1;if(points[m][0]<f)l=m;else r=m}
+ const [a,x]=points[l],[b,y]=points[r];
+ return x+(y-x)*Math.log(f/a)/Math.log(b/a);
+}
+function alignment(arrivals){
+ const times=arrivals.filter(t=>t!==null);
+ check(times.length>=2&&times.every(t=>Number.isFinite(t)&&t>=0),'Enter at least two distances or arrival times');
+ const last=Math.max(...times);
+ check(last-Math.min(...times)<=30,'Delay spread exceeds 30 ms');
+ return arrivals.map(t=>t===null?null:Math.round((last-t)*100)/100);
+}
+function peakMs(samples,rate){
+ let peak=0,index=0,energy=0;
+ for(let i=0;i<samples.length;i++){
+  const v=Math.abs(samples[i]);
+  if(v>peak){peak=v;index=i}
+  energy+=v*v;
+ }
+ check(peak>0&&peak*peak*samples.length>25*energy,'No distinct impulse peak');
+ return 1000*index/rate;
+}
+// Greedy least-squares fit on a log-frequency grid. Restrict cuts to measured
+// passband peaks, one per center. Use the same biquads as the response plot.
+function fitTrace(points,target,lo,hi,count,rate){
+ check(Number.isFinite(lo)&&Number.isFinite(hi)&&lo>=20&&lo<hi&&hi<=20000&&Number.isInteger(count)&&count>=1&&count<=12,'Check the frequency limits and band count');
+ lo=Math.max(lo,points[0][0]);hi=Math.min(hi,points.at(-1)[0]);
+ const subset=points.filter(([f])=>f>=lo&&f<=hi);
+ check(subset.length>=8&&hi/lo>=1.25,'Need at least eight samples spanning a third octave in the selected passband');
+ for(let i=1;i<subset.length;i++)check(subset[i][0]/subset[i-1][0]<1.5,'Too large a gap in measurement frequencies');
+ const n=Math.ceil(24*Math.log2(hi/lo));
+ const freqs=Array.from({length:n+1},(_,i)=>lo*(hi/lo)**(i/n));
+ const reference=freqs.map(f=>target?interpolate(target,f):0);
+ const raw=freqs.map((f,i)=>interpolate(points,f)-reference[i]);
+ const offset=[...raw].sort((a,b)=>a-b)[n>>1];
+ const before=raw.map(d=>d-offset);
+ let residual=before.slice();
+ const rms=a=>Math.sqrt(a.reduce((s,x)=>s+x*x,0)/a.length);
+ const bands=[];
+ const centers=[25,32,40,50,63,80,100,125,160,200,250,315,400,500,630,800,1000,1250,1600,2000,2500,3150,4000,5000,6300,8000,10000,12500,16000,20000];
+ for(let k=0;k<count;k++){
+  let best=null,score=rms(residual);
+  for(const hz of centers){
+   if(hz<lo||hz>hi||bands.some(b=>b.hz===hz))continue;
+   for(const q of [.7,1,1.5,2,3,4,6,8]){
+    const curve=db=>response({gain:0,bands:[{hz,q,db}]},rate);
+    const w=freqs.map(curve(1));
+    const gain=w.reduce((s,v,i)=>s+v*residual[i],0)/w.reduce((s,v)=>s+v*v,0);
+    const db=-Math.min(6,Math.round(gain*4)/4);
+    if(db>-.5)continue;
+    const change=curve(db),next=freqs.map((f,i)=>residual[i]+change(f));
+    const error=rms(next);
+    if(error<score){score=error;best={hz,q,db,next}}
+   }
+  }
+  if(!best||rms(residual)-score<.02)break;
+  const {next,...band}=best;bands.push(band);residual=next;
+ }
+ return {bands,offset,initial:rms(before),final:rms(residual),predicted:freqs.map((f,i)=>[f,residual[i]+reference[i]])};
+}
+if(typeof module!=='undefined')module.exports={alignment,peakMs,readTrace,fitTrace};
+</script><script>'use strict';
+const $=id=>document.getElementById(id),letter=i=>String.fromCharCode(65+i),key='ncsw-dsp-1';
+let trace=null,fit=null,alignPlan=null;
+let project=preset(),active=0,past=[],future=[],hover=null;
+const channel=()=>project.channels[active],profile=()=>profiles[project.device];
+const say=s=>$('status').textContent=s;
+try{const raw=null;if(raw)project=validate(JSON.parse(raw))}
+catch{say('Could not restore local draft. Open a saved project.')}
+function commit(next,index=active,partial=false){
+ try{validate(next)}catch(e){say(e.message);render();return}
+ past.push([project,active]);if(past.length>100)past.shift();
+ future=[];project=next;active=index;refresh(partial);
+}
+function refresh(partial=false){
+ if(partial){resetLab();window.dispatchEvent(new Event('project-edit'))}
+ say('');
+ try{void 0}catch{say('Local recovery unavailable. Save a project file.')}
+ if(partial){
+  const c=channel(),btn=document.querySelector(".selected");
+  btn.querySelector("strong").textContent=c.name;btn.querySelector("small").textContent=c.gain+" dB / "+c.delay+" ms";
+  $("out").textContent=letter(active)+" / "+c.name;$("undo").disabled=false;$("redo").disabled=true;draw();
+ }else render();
+}
+function move(from,to){
+ if(!from.length)return;
+ to.push([project,active]);[project,active]=from.pop();refresh();
+}
+$('undo').onclick=()=>move(past,future);
+$('redo').onclick=()=>move(future,past);
+for(const [id,p] of Object.entries(profiles))$('device').add(new Option(p.name,id));
+function recommend(){
+ try{
+  $('pick').textContent=profiles[chooseZapco($('needed').valueAsNumber,$('otg').checked)].name;
+  $('startZap').disabled=false;
+ }catch(e){$('pick').textContent=e.message;$('startZap').disabled=true}
+}
+$('needed').oninput=$('otg').onchange=recommend;
+recommend();
+$('startZap').onclick=()=>{
+ const otg=$('otg').checked;
+ const next=preset(chooseZapco($('needed').valueAsNumber,otg));
+ next.otg=otg;commit(next,0);
+};
+$('reset').onclick=()=>commit(preset($('device').value),0);
+$('device').onchange=()=>{
+ const device=$('device').value;
+ if(confirm('Start a new blank project for '+profiles[device].name+'? Undo restores your previous project.'))commit(preset(device),0);
+ else render();
+};
+$('demo').onclick=()=>{
+ const p=preset();p.name='Example · Two-way front';
+ p.channels.forEach((c,i)=>Object.assign(c,{name:['Left tweeter','Right tweeter','Left midbass','Right midbass','Left sub','Right sub'][i],hp:[3000,3000,80,80,25,25][i],lp:[0,0,3000,3000,80,80][i],gain:i<2?-5:-2,delay:i%2?0:1.2,bands:[{hz:[6000,6000,320,320,45,45][i],db:-3,q:1.5}]}));
+ commit(p,2);say('Illustrative settings only. Verify each driver and crossover independently.');
+};
+function edit(fn,partial=false){preview=null;const p=structuredClone(project);fn(p.channels[active],p);commit(p,active,partial)}
+$('name').onchange=e=>edit((c,p)=>p.name=e.target.value,true);
+$('add').onclick=()=>edit(c=>c.bands.push({hz:1000,db:0,q:1}));
+function field(k,v,title,change){
+ const el=document.createElement('input');el.setAttribute('aria-label',title);
+ if(limits[k]){
+  const [min,max,step]=limits[k];Object.assign(el,{type:'number',min:k==='hz'?0:min,max,step});
+ }else el.maxLength=60;
+ el.value=v;el.onchange=()=>change(el.type==='number'?el.valueAsNumber:el.value);
+ return el;
+}
+let preview=null;
+function projectShapeControls(k,title,c){
+ const label=title.split(' (')[0],current=shape(c,k);
+ const options=document.createElement('div');options.className='filterOptions';
+ function menu(name,values,selected,caption,onchange){
+  const s=document.createElement('select');s.setAttribute('aria-label',label+' '+name);
+  for(const v of values)s.add(new Option(caption(v),v));
+  s.value=selected;s.onchange=()=>onchange(s.value);options.append(s);
+ }
+ menu('family',Object.keys(crossoverSlopes),current.family,familyName,family=>{
+  const choices=crossoverSlopes[family];
+  const slope=choices.includes(current.slope)?current.slope:choices.includes(24)?24:choices[0];
+  edit(o=>o[k+'Filter']={family,slope,q:family==='Self-define'?.7:null});
+ });
+ menu('slope',crossoverSlopes[current.family],current.slope,n=>n+' dB/oct',v=>edit(o=>o[k+'Filter']={...current,slope:+v}));
+ $('filters').append(options);
+ if(current.family==='Self-define'){
+  const wrap=document.createElement('label');wrap.textContent=label+' Q';
+  const input=field('q',current.q,wrap.textContent,v=>edit(o=>o[k+'Filter']={...current,q:v},true));
+  Object.assign(input,{min:.5,max:2,step:.1});wrap.append(input);$('filters').append(wrap);
+ }
+}
+function render(){
+ resetLab();
+ preview=null;
+ window.dispatchEvent(new Event("project-render"));
+ const c=channel();
+ $('device').value=project.device;$('name').value=project.name;
+ $('undo').disabled=!past.length;$('redo').disabled=!future.length;
+ $('source').textContent=profile().otg?(project.otg?'USB OTG phone audio required':'USB OTG phone audio available')+' · Separate USB file player · Include HB DSP II-R for digital volume control.':profile().estimated?'Duke · USB file playback · Phone OTG unconfirmed · 48 kHz preview assumed.':'';
+ $('count').textContent=profile().count+' outputs · '+profile().rate/1000+' kHz'+(profile().estimated?' est.':'');
+ $('outputs').replaceChildren();
+ project.channels.forEach((o,i)=>{
+  const btn=document.createElement('button');btn.className='channel'+(active===i?' selected':'');
+  btn.innerHTML='<b></b><span><strong></strong><small></small></span>';
+  btn.firstChild.textContent=letter(i);btn.querySelector('strong').textContent=o.name;
+  btn.querySelector('small').textContent=o.gain+' dB / '+o.delay+' ms';
+  btn.onclick=()=>{active=i;say('');render()};$('outputs').append(btn);
+ });
+ $('out').textContent=letter(active)+' / '+c.name;
+ $('settings').replaceChildren();$('filters').replaceChildren();
+ for(const [k,title] of Object.entries({name:'Channel name',gain:'Gain (dB)',delay:'Delay (ms)',invert:'Polarity',hp:'High-pass (Hz)',lp:'Low-pass (Hz)'})){
+  const label=document.createElement('label');label.textContent=title;
+  const filter=k==='hp'||k==='lp';
+  if(k==='invert'){
+   const select=document.createElement('select');select.add(new Option('Normal'));select.add(new Option('Inverted'));select.selectedIndex=+c.invert;
+   select.onchange=()=>edit(o=>o.invert=!!select.selectedIndex,true);label.append(select);
+  }else label.append(field(filter?'hz':k,c[k],title,v=>edit(o=>o[k]=v,true)));
+  $(filter?'filters':'settings').append(label);
+  if(filter)projectShapeControls(k,title,c);
+ }
+ $('bands').innerHTML=c.bands.length?'<div class=band><small>#</small><small>Hz</small><small>dB</small><small>Q</small></div>':'<p class=empty>Flat EQ. Add a peak filter or load a REW file.</p>';
+ c.bands.forEach((b,i)=>{
+  const row=document.createElement('div');row.className='band';row.textContent=i+1;
+  for(const k of ['hz','db','q'])row.append(field(k,b[k],'Band '+(i+1)+' '+k,v=>edit(o=>o.bands[i][k]=v,true)));
+  const del=document.createElement('button');del.textContent='×';del.title='Delete band '+(i+1);del.onclick=()=>edit(o=>o.bands.splice(i,1));row.append(del);$('bands').append(row);
+ });
+ $('add').disabled=c.bands.length>=(profile().bands||30);$('exportEQ').disabled=!c.bands.length;
+ $('note').textContent=(project.device==='mini'?'PC-Tool · Advanced Import Manager → REW Generic EQ File. ':'')+'EQ export includes only the selected output’s peak filters. Save the project to keep all settings. Draft targets are acoustic references. Project edits stay local unless explicitly applied. No direct USB connection.';
+ draw();
+}
+function download(name,data){
+ const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([data],{type:'text/plain'}));a.download=name.replace(/[^a-zA-Z0-9_.-]+/g,'_');a.click();setTimeout(()=>URL.revokeObjectURL(a.href),10000);
+}
+$('save').onclick=()=>download(project.name+'.ncsw.json',JSON.stringify(project,null,2));
+$('exportEQ').onclick=()=>download(project.name+'-'+letter(active)+'-'+channel().name+'.txt',writeEQ(channel()));
+function loadFile(eq){
+ const input=$('file');input.value='';input.accept=eq?'.txt':'.json';
+ input.onchange=async()=>{
+  const file=input.files[0];if(!file)return;
+  try{
+   check(file.size<1000000,'File too large');
+   const s=await file.text();
+   if(eq){
+    const bands=readEQ(s);
+    if(!channel().bands.length||confirm('Replace the EQ on output '+letter(active)+'?'))edit(c=>c.bands=bands);
+   }else commit(validate(JSON.parse(s)),0);
+  }catch(e){say(e.message)}
+ };input.click();
+}
+$('open').onclick=()=>loadFile(false);$('importEQ').onclick=()=>loadFile(true);
+const canvas=$('plot');
+function draw(){
+ const w=canvas.clientWidth,h=canvas.clientHeight,r=devicePixelRatio;
+ canvas.width=w*r;canvas.height=h*r;
+ const g=canvas.getContext('2d');g.scale(r,r);
+ const x=f=>36+(w-52)*Math.log10(f/20)/3,y=d=>16+(h-44)*(24-d)/60;
+ g.font='11px monospace';g.fillStyle='#aeb7b1';
+ function line(a,b,c,d,color){g.strokeStyle=color;g.beginPath();g.moveTo(a,b);g.lineTo(c,d);g.stroke()}
+ for(let d=-36;d<=24;d+=6){
+  line(36,y(d),w-16,y(d),d?'#343b38':'#717975');g.fillText(d,6,y(d)+4);
+ }
+ g.textAlign='center';
+ for(const f of [20,50,100,200,500,1000,2000,5000,10000,20000]){
+  line(x(f),16,x(f),h-28,'#343b38');
+  if(w>390||![50,500,5000].includes(f))g.fillText(f>=1000?f/1000+'k':f,x(f),h-8);
+ }
+ const plotted={...channel()};
+ if(preview)setCrossover(plotted,preview.key,preview.value);
+ $('curveInfo').textContent=(preview?'HELIX '+preview.key.toUpperCase()+' preview over project · ':'Project · ')+'HP '+filterText(plotted,'hp')+'  /  LP '+filterText(plotted,'lp');
+ const db=response(plotted,profile().rate);
+ g.save();g.beginPath();g.rect(36,16,w-52,h-44);g.clip();
+ function curve(points,color,dash){
+  g.beginPath();g.strokeStyle=color;g.lineWidth=2;g.setLineDash(dash);
+  for(const [f,d] of points)g.lineTo(x(f),y(d));g.stroke();
+ }
+ const target=targets[$('target').value];if(target)curve(target,'#9fdccc',[4,5]);
+ curve(Array.from({length:1201},(_,i)=>{const f=20*1000**(i/1200);return [f,db(f)]}),'#ff683c',[]);
+ if(window.liveCurve)curve(window.liveCurve,'#56e2cb',[]);
+ if(trace){
+  const level=fit?.offset??trace.median;
+  curve(trace.points.map(([hz,d])=>[hz,d-level]),'#78baff',[]);
+  if(fit)curve(fit.predicted,'#79efb9',[]);
+ }
+ g.restore();
+ if(hover!==null)line(x(hover),16,x(hover),h-28,'#939d99');
+ $('read').textContent=hover===null?'20 Hz – 20 kHz':Math.round(hover)+' Hz / '+db(hover).toFixed(2)+' dB';
+}
+canvas.onpointermove=e=>{hover=20*1000**Math.min(1,Math.max(0,(e.offsetX-36)/(canvas.clientWidth-52)));draw()};
+canvas.onpointerleave=()=>{hover=null;draw()};
+$('target').onchange=()=>{clearFit();draw()};new ResizeObserver(draw).observe(canvas);render();
+$('sheet').onclick=()=>{
+ const paper=$('paper');
+ paper.innerHTML='<h1></h1><p></p>';
+ paper.firstChild.textContent=project.name;
+ paper.lastChild.textContent=profile().name+' · '+profile().rate/1000+' kHz'+(profile().estimated?' assumed':'')+(project.otg?' · USB OTG phone audio required · HB DSP II-R':'')+' · Offline plan · Verify in processor software';
+ project.channels.forEach((c,i)=>{
+  const block=document.createElement('article');
+  block.innerHTML='<strong></strong><p></p><pre></pre>';
+  block.firstChild.textContent=letter(i)+' / '+c.name;
+
+  block.querySelector('p').textContent=c.gain+' dB  ·  '+c.delay+' ms  ·  '+(c.invert?'Inverted':'Normal')+'  ·  HP '+filterText(c,'hp')+'  ·  LP '+filterText(c,'lp');
+  block.lastChild.textContent=c.bands.map((b,j)=>'PK '+String(j+1).padStart(2)+'    '+String(b.hz).padStart(7)+' Hz    '+String(b.db).padStart(6)+' dB    Q '+b.q).join('\n')||'Flat EQ';
+  paper.append(block);
+ });
+ window.print();
+};
+
+function clearFit(){
+ fit=null;$('useEq').disabled=true;$('fitResult').textContent='';
+}
+function clearPlan(){
+ alignPlan=null;$('alignUse').disabled=true;$('alignResult').textContent='';
+}
+function clearTrace(){
+ trace=null;clearFit();$('traceImage').removeAttribute('src');
+ $('traceName').textContent='No measurement loaded';
+ $('fitEq').disabled=$('saveTrace').disabled=$('clearTrace').disabled=true;
+}
+function resetLab(){
+ clearTrace();clearPlan();
+ $('calOutput').textContent=letter(active)+' / '+channel().name;
+ $('calLow').value=Math.ceil(channel().hp||20);$('calHigh').value=Math.floor(channel().lp||20000);
+ const box=$('arrivals');
+ box.replaceChildren();
+ project.channels.forEach((c,i)=>{
+  const label=document.createElement('label'),input=document.createElement('input');
+  label.title=c.name;
+  Object.assign(input,{type:'number',min:0,step:'any',id:'arrival'+i,placeholder:'Skip'});
+  input.setAttribute('aria-label','Arrival '+letter(i));input.oninput=clearPlan;
+  label.append(letter(i),input);box.append(label);
+ });
+}
+$('clearTrace').onclick=()=>{clearTrace();draw()};
+$('loadTrace').onclick=()=>{$('traceFile').value='';$('traceFile').click()};
+$('traceFile').onchange=async e=>{
+ const file=e.target.files[0],owner=channel();if(!file)return;
+ clearFit();draw();
+ try{
+  check(file.size<=8000000,'RTA file exceeds 8 MB');
+  if(/\.png$/i.test(file.name)){
+   const img=new Image(),url=URL.createObjectURL(file);
+   try{
+    img.src=url;await img.decode();
+    if(owner!==channel())return;
+    clearTrace();$('traceImage').src=url;
+    $('traceImage').onload=()=>URL.revokeObjectURL(url);
+    $('traceName').textContent=file.name+' · Plot only. Load numeric data to calculate EQ.';
+    $('clearTrace').disabled=false;draw();return;
+   }finally{if($('traceImage').src!==url)URL.revokeObjectURL(url)}
+  }
+  const raw=await file.text(),points=readTrace(raw);
+  if(owner!==channel())return;
+  const meta=raw.trim().startsWith('{')?JSON.parse(raw):{};
+  if(meta.output&&meta.output!==letter(active)&&!confirm('Measured on '+meta.output+'. Use on '+letter(active)+'?'))return;
+  clearTrace();
+  trace={points,median:points.map(p=>p[1]).sort((a,b)=>a-b)[points.length>>1]};
+  $('traceName').textContent=file.name+' · '+points.length+' points · Blue shows relative level. Save before switching outputs or editing the project.';
+  $('fitEq').disabled=$('saveTrace').disabled=$('clearTrace').disabled=false;
+  draw();
+ }catch(err){$('fitResult').textContent=err.message+(trace?' Previous measurement retained.':'')}
+};
+$('saveTrace').onclick=()=>download(project.name+'-'+letter(active)+'.rta.json',JSON.stringify({format:'NCSW-RTA/1',output:letter(active),points:trace.points}));
+for(const id of ['calLow','calHigh','calCount'])$(id).oninput=()=>{clearFit();draw()};
+$('fitEq').onclick=()=>{
+ clearFit();
+ try{
+  const c=channel(),target=targets[$('target').value];
+  fit=fitTrace(trace.points,target,Math.max(c.hp,$('calLow').valueAsNumber),Math.min(c.lp||20000,$('calHigh').valueAsNumber),$('calCount').valueAsNumber,profile().rate);
+  $('fitResult').textContent='Green shows predicted response · RMS error '+fit.initial.toFixed(2)+' → '+fit.final.toFixed(2)+' dB · Offset '+fit.offset.toFixed(1)+' dB\n'+
+   (fit.bands.map(b=>b.hz+' Hz   '+b.db+' dB   Q '+b.q).join('\n')||'No useful cuts found.');
+  $('useEq').disabled=!fit.bands.length;
+ }catch(err){$('fitResult').textContent=err.message}
+ draw();
+};
+$('useEq').onclick=()=>{
+ if(!fit||!fit.bands.length)return;
+ if(channel().bands.length&&!confirm('Replace all project EQ bands on '+letter(active)+'?'))return;
+ const bands=fit.bands;edit(c=>c.bands=bands);
+ $('fitResult').textContent='Updated project EQ on '+letter(active)+'. Undo restores the previous settings.';
+};
+$('arrivalUnit').onchange=()=>{clearPlan();for(const el of $('arrivals').querySelectorAll('input'))el.value=''};
+$('alignPreview').onclick=()=>{
+ clearPlan();
+ try{
+  const scale={cm:1/34.3,in:2.54/34.3,ms:1}[$('arrivalUnit').value];
+  const plan=alignment(project.channels.map((c,i)=>{
+   const el=$('arrival'+i);check(el.validity.valid,'Check output '+letter(i));
+   return el.value===''?null:scale*el.valueAsNumber;
+  }));
+  $('alignResult').textContent=plan.map((d,i)=>d===null?'':letter(i)+'  '+project.channels[i].delay+' → '+d.toFixed(2)+' ms').filter(Boolean).join('\n');
+  alignPlan=plan;$('alignUse').disabled=false;
+ }catch(e){$('alignResult').textContent=e.message}
+};
+$('alignUse').onclick=()=>{
+ if(!alignPlan)return;
+ const next=structuredClone(project);
+ alignPlan.forEach((d,i)=>{if(d!==null)next.channels[i].delay=d});
+ commit(next);$('alignResult').textContent='Updated project delays. Undo restores all outputs.';
+};
+$('loadImpulse').onclick=()=>{$('impulseFile').value='';$('impulseFile').click()};
+$('impulseFile').onchange=async e=>{
+ const file=e.target.files[0],owner=project;if(!file)return;
+ clearPlan();
+ try{
+  check(file.size<32000000,'Choose a WAV under 32 MB');
+  const data=await file.arrayBuffer(),header=new DataView(data);
+  check(header.getUint32(0)===0x52494646&&header.getUint32(8)===0x57415645,'Choose an uncompressed WAV');
+  const rate=header.getUint32(24,true);
+  check(rate>=8000&&rate<=192000,'Unsupported WAV sample rate');
+  const decoded=await new OfflineAudioContext(1,1,rate).decodeAudioData(data);
+  if(owner!==project)return;
+  check(decoded.numberOfChannels>=2&&decoded.numberOfChannels<=profile().count,'Choose a multichannel impulse WAV within this profile’s output count');
+  const times=Array.from({length:decoded.numberOfChannels},(_,i)=>peakMs(decoded.getChannelData(i),decoded.sampleRate));
+  $('arrivalUnit').value='ms';$('arrivalUnit').onchange();
+  times.forEach((v,i)=>$('arrival'+i).value=v.toFixed(5));
+  $('alignPreview').click();
+ }catch(err){$('alignResult').textContent=err.message}
+};
+</script><script>'use strict';
+// This device lives in memory only. No simulated command crosses the bridge.
+function changes(before,after){
+ if(before.device!==after.device)throw Error('Profile changed. Start a new simulation.');
+ const rows=[];
+ after.channels.forEach((c,i)=>{
+  const a=before.channels[i];
+  const add=(label,x,y)=>{if(x!==y)rows.push([String.fromCharCode(65+i)+' · '+label,x,y])};
+  add('Name',a.name,c.name);
+  add('Gain',a.gain+' dB',c.gain+' dB');
+  add('Delay',a.delay+' ms',c.delay+' ms');
+  add('Polarity',a.invert?'Inverted':'Normal',c.invert?'Inverted':'Normal');
+  for(const key of ['hp','lp'])add(key.toUpperCase(),filterText(a,key),filterText(c,key));
+  const band=b=>b?b.hz+' Hz / '+b.db+' dB / Q '+b.q:'—';
+  for(let n=0;n<Math.max(c.bands.length,a.bands.length);n++)add('EQ '+(n+1),band(a.bands[n]),band(c.bands[n]));
+ });
+ return rows;
+}
+function virtualDevice(initial){
+ const baseline=structuredClone(validate(initial));
+ let current=structuredClone(baseline),revision=0;
+ return {
+  read:()=>({tune:structuredClone(current),revision}),
+  reset(){current=structuredClone(baseline);revision++},
+  apply(next,version){
+   if(version!==revision)throw Error('Stale revision. Read again.');
+   const delta=changes(current,validate(next));
+   if(!delta.length)throw Error('No pending output changes.');
+   current=structuredClone(next);revision++;
+   return delta;
+  }
+ };
+}
+// Sum bin power into 1/12-octave bands, averaged over successive frames.
+function spectrum(bins,rate,mean,count){
+ const points=[],step=rate/(2*bins.length);
+ for(let i=0;i<bins.length;i++){
+  const power=Number.isFinite(bins[i])?10**(bins[i]/10):0;
+  mean[i]+=(power-mean[i])/count;
+ }
+ for(let n=0;n<120;n++){
+  const hz=20*2**(n/12);
+  if(hz>Math.min(20000,rate/2))break;
+  const lo=Math.max(1,Math.ceil(hz*2**(-1/24)/step));
+  const end=Math.min(bins.length,Math.ceil(hz*2**(1/24)/step));
+  if(end<=lo)continue;
+  let power=0;
+  for(let i=lo;i<end;i++)power+=mean[i];
+  points.push([hz,10*Math.log10(Math.max(1e-15,power))]);
+ }
+ return points;
+}
+if(typeof module!=='undefined')module.exports={changes,virtualDevice,spectrum};
+if(typeof window!=='undefined')window.startLiveConsole=function(request,relay){
+ $('live').hidden=false;
+ $('inspect').hidden=!request;
+ let device=null,reading=null,connected=false,busy=false,last=null;
+ const tell=text=>$('liveStatus').textContent=text;
+ if(relay){
+  $('relayPanel').hidden=false;
+  const btn=$('shareHost'),copy=$('copyHost'),note=$('shareStatus');
+  let code=null,timer,expires;
+  async function share(op){
+   clearTimeout(timer);
+   btn.disabled=true;
+   $('simulate').disabled=$('inspect').disabled=$('unlink').disabled=true;
+   note.textContent=op==='stopRelay'?'Stopping…':'Checking the internet relay…';
+   try{
+    const result=await request({op});
+    if(op==='stopRelay'){
+     code=null;note.textContent='Status sharing stopped.';
+    }else{
+     code=result.code;expires=result.until;
+     showSnapshot(result.snapshot);
+     note.textContent='Internet readback verified · Anyone with the code can view status until '+new Date(expires).toLocaleTimeString();
+     timer=setTimeout(()=>share(Date.now()+3000>=expires?'stopRelay':'refreshRelay'),8000);
+    }
+   }catch(e){
+    code=null;
+    note.textContent=e.message+' Sharing halted. Previous readings expire within 25 seconds.';
+    try{if(op!=='stopRelay')await request({op:'stopRelay'})}catch{}
+   }finally{
+    btn.disabled=false;
+    btn.textContent=code?'Stop sharing':'Share status for 15 min';
+    copy.hidden=!code;
+    $('simulate').disabled=$('inspect').disabled=$('unlink').disabled=!!code;
+   }
+  }
+  btn.onclick=()=>share(code?'stopRelay':'startRelay');
+  copy.onclick=async()=>{
+   if(!code||Date.now()>=expires)return;
+   try{await navigator.clipboard.writeText(code);note.textContent='Access code copied. Paste it into the remote monitor.'}
+   catch{note.textContent='Clipboard unavailable. Allow copying and retry.'}
+  };
+ }
+ function state(label){
+  $('linkState').textContent=label;
+  $('mode').textContent=label;
+ }
+ function sync(){
+  $('liveModel').textContent=profile().name+' · '+profile().count+' outputs';
+  if(device&&reading.tune.device!==project.device){
+   endSim();tell('Project profile changed. Simulation ended.');return;
+  }
+  if(!device)return;
+  const list=$('delta'),rows=changes(reading.tune,project);
+  list.replaceChildren();list.hidden=!rows.length;
+  if(rows.length){
+   for(const row of [['Output','Simulation','Project'],...rows]){
+    const line=document.createElement('div');
+    for(const value of row){
+     const cell=document.createElement('span');cell.textContent=value;line.append(cell);
+    }
+    list.append(line);
+   }
+  }
+  $('applySim').disabled=!rows.length;
+  $('applySim').textContent='Apply '+rows.length+' change'+(rows.length===1?'':'s')+' to simulation';
+  state('Simulation · Rev '+reading.revision);
+ }
+ function endSim(){
+  if(relay)$('relayPanel').hidden=false;
+  device=reading=null;
+  $('simTools').hidden=$('delta').hidden=true;
+  $('simulate').textContent='Start simulation';$('inspect').disabled=false;
+  state('Local draft');tell('Simulation ended. The project remains on this Mac.');
+ }
+ $('simulate').onclick=()=>{
+  if(device){endSim();return}
+  device=virtualDevice(project);reading=device.read();
+  if(relay)$('relayPanel').hidden=true;
+  $('simTools').hidden=false;$('inspect').disabled=true;$('simulate').textContent='End simulation';
+  tell('Baseline copied from this project. Edit any output below to review changes. No hardware is connected to the simulation.');
+  sync();
+ };
+ $('readSim').onclick=()=>{
+  if(changes(reading.tune,project).length&&!confirm('Replace pending project edits with the simulated tune? Undo restores the draft.'))return;
+  reading=device.read();commit(structuredClone(reading.tune));tell('Read all simulated outputs into the project.');
+ };
+ $('backSim').onclick=()=>{
+  if(!confirm('Restore the starting tune in simulation and project?'))return;
+  device.reset();reading=device.read();commit(structuredClone(reading.tune));tell('Simulation and project restored to baseline.');
+ };
+ $('snapSim').onclick=()=>download('Simulation-'+reading.tune.device+'-rev'+reading.revision+'.ncsw.json',JSON.stringify(reading.tune,null,2));
+ $('applySim').onclick=()=>{
+  try{
+   const rows=device.apply(project,reading.revision);
+   reading=device.read();
+   check(!changes(reading.tune,project).length,'Readback mismatch. Read again.');
+   sync();const outputs=new Set(rows.map(r=>r[0][0])).size;
+   tell('Verified '+rows.length+' simulated change'+(rows.length===1?'':'s')+' across '+outputs+' output'+(outputs===1?'':'s')+'. Hardware unchanged.');
+  }catch(e){tell(e.message)}
+ };
+ const messages={'not-visible':'Open PC-Tool 6.05.03 on Windows and leave the chooser visible.',ambiguous:'Multiple PC-Tool windows found.',dialog:'A PC-Tool dialog needs attention.',unavailable:'PC-Tool changed or could not be inspected.',disconnected:'USB disconnected or demo selected. The displayed model may be a demo.',unverified:'PC-Tool is visible. Physical connection and output mapping are unverified.'};
+ function clearHost(){
+  last=null;connected=false;$('telemetry').hidden=$('unlink').hidden=true;$('telemetry').textContent='';
+  $('simulate').disabled=false;state('Local draft');
+ }
+ function showSnapshot(data){
+   connected=true;last=data.at||Date.now();state('Windows · Read only');
+   tell(messages[data.state]+' No DSP writes enabled.');
+   $('telemetry').textContent=['Checked '+new Date(last).toLocaleTimeString(),...Object.entries(data.fields).map(([k,v])=>k+' · '+v)].join('\n');
+   $('telemetry').hidden=$('unlink').hidden=false;
+ }
+ $('inspect').onclick=async()=>{
+  if(busy||device)return;
+  clearHost();busy=true;$('simulate').disabled=$('inspect').disabled=true;
+  state('Checking host');tell('Waiting for the enrolled Windows helper…');
+  try{
+   const data=await request({op:'inspect'});
+   if(!messages[data.state]||data.writeEnabled!==false)throw Error('Unexpected host response.');
+   showSnapshot(data);
+  }catch(e){clearHost();tell(e.message)}
+  finally{busy=false;$('inspect').disabled=false}
+ };
+ $('unlink').onclick=async()=>{
+  if(busy)return;
+  busy=true;clearHost();$('inspect').disabled=true;
+  try{await request({op:'disconnect'});tell('Windows session closed.')}
+  catch(e){tell(e.message)}
+  finally{busy=false;$('inspect').disabled=false}
+ };
+ setInterval(()=>{if(connected&&last&&Date.now()-last>30000){
+  last=null;state('Snapshot expired');$('telemetry').hidden=true;tell('Check the Windows host again for fresh readings.');
+ }},1000);
+ state('Local draft');sync();
+ tell(request?'Check PC-Tool through the paired Windows helper. Hardware writes are locked.':'This draft starts with a local profile. Import a saved project or choose the correct model. Hardware writes are disabled.');
+ window.addEventListener('project-render',sync);window.addEventListener('project-edit',sync);
+
+};
+
+</script><script>window.startLiveConsole(null);</script></html>
