@@ -1,6 +1,6 @@
 // Single shop gateway. No operator commands or tuning data.
 const {createHash}=require('node:crypto')
-const publisher='be105bf8a5e382f58de00d7565d6052007213edf0f013f3022b223f1fe6e96cc'
+const publisher='df6f628d12b754a43d37593f80de670fb4c5f95f9a07fbd2489a69cd8ee48847'
 const digest=s=>createHash('sha256').update(s).digest('hex')
 const key='ncsw-helix-status-v1'
 const states=['disconnected','unverified','not-visible','ambiguous','dialog','unavailable']
