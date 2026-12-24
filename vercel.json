@@ -18,6 +18,7 @@
     { "source": "/directus/:path*", "destination": "https://directus-latest-g9tm.onrender.com/:path*" }
   ],
   "headers": [
+    { "source": "/tuning", "headers": [{ "key": "X-Frame-Options", "value": "DENY" }, { "key": "Cache-Control", "value": "private, no-store" }] },
     {
       "source": "/portal",
       "headers": [

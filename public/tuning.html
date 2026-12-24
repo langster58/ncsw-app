@@ -1,0 +1,365 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" /><meta
+    name="viewport"
+    content="width=device-width,initial-scale=1"
+  />
+  <meta name="robots" content="noindex" /><meta
+    name="referrer"
+    content="no-referrer"
+  />
+  <meta
+    http-equiv="Content-Security-Policy"
+    content="default-src 'self';connect-src 'self';style-src 'unsafe-inline';object-src 'none';base-uri 'none';form-action 'none'"
+  />
+  <title>NCSW / Tuning studio</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0;
+      background: #f0f2ed;
+      color: #162e28;
+      font: 16px/1.5 system-ui;
+    }
+    main {
+      max-width: 1100px;
+      margin: 0 auto;
+      padding: 26px 5%;
+    }
+    header,
+    .row,
+    nav {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    header {
+      border-bottom: 1px solid #bdcbc2;
+      padding-bottom: 20px;
+      font-size: 14px;
+    }
+    header strong {
+      letter-spacing: 1.8px;
+    }
+    header a {
+      margin-left: auto;
+      color: inherit;
+    }
+    b.tag {
+      background: #ffddca;
+      color: #803009;
+      padding: 4px 10px;
+      border-radius: 4px;
+      font-size: 12px;
+    }
+    h1,
+    h2 {
+      letter-spacing: -0.045em;
+      line-height: 1.15;
+    }
+    h1 {
+      font-size: clamp(32px, 5vw, 52px);
+      margin: 38px 0 8px;
+    }
+    h2 {
+      margin: 0 0 14px;
+      font-size: 25px;
+    }
+    p,
+    small {
+      color: #51665d;
+    }
+    p {
+      max-width: 70ch;
+    }
+    article {
+      padding: clamp(16px, 3vw, 28px);
+      background: white;
+      border: 1px solid #d5ded5;
+      border-radius: 12px;
+      margin: 15px 0;
+      min-width: 0;
+    }
+    label {
+      display: block;
+      font-size: 14px;
+      font-weight: 600;
+      margin: 10px 0;
+    }
+    input,
+    select,
+    button {
+      display: block;
+      font: inherit;
+      background: #fff;
+      color: inherit;
+      width: 100%;
+      padding: 10px;
+      border-radius: 6px;
+      border: 1px solid #acbeb3;
+      margin-top: 5px;
+      min-width: 0;
+    }
+    button {
+      width: auto;
+      cursor: pointer;
+      background: #175541;
+      border: 0;
+      color: white;
+      padding: 11px 17px;
+      font-weight: 600;
+      font-size: 14px;
+    }
+    button:hover {
+      filter: brightness(1.12);
+    }
+    button:disabled {
+      opacity: 0.5;
+      cursor: default;
+    }
+    button.alt,
+    nav button {
+      background: #e6ece6;
+      color: #15372d;
+    }
+    nav button[aria-pressed="true"] {
+      background: #184b3c;
+      color: white;
+    }
+    button.end {
+      background: #922f19;
+      margin-left: auto;
+    }
+    input[type="checkbox"] {
+      display: inline;
+      width: auto;
+      accent-color: #12523e;
+    }
+    output {
+      display: block;
+      font-weight: 600;
+      color: #175541;
+      margin: 15px 0;
+    }
+    #error {
+      color: #98391e;
+    }
+    #error:empty {
+      display: none;
+    }
+    .two {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 18px;
+    }
+    .row label {
+      flex: 1;
+      min-width: 85px;
+    }
+    .row {
+      margin: 4px 0;
+    }
+    nav {
+      gap: 6px;
+    }
+    nav button {
+      padding: 10px 15px;
+    }
+    canvas {
+      width: 100%;
+      height: 190px;
+      display: block;
+      margin: 12px 0;
+      border-radius: 8px;
+    }
+    code {
+      font-size: 27px;
+      letter-spacing: 3px;
+    }
+    #read {
+      font-variant-numeric: tabular-nums;
+      font-weight: 650;
+      overflow-wrap: anywhere;
+    }
+    #log {
+      padding-left: 20px;
+      font-size: 14px;
+    }
+    #log li {
+      padding: 5px;
+    }
+    #desk {
+      margin-top: 24px;
+    }
+    .band label {
+      min-width: 58px;
+    }
+    .band {
+      gap: 7px;
+    }
+    .band button {
+      padding: 10px;
+    }
+    button.primary {
+      background: #ff6939;
+      color: #18271f;
+    }
+    fieldset {
+      padding: 0;
+      margin: 0;
+      border: none;
+      min-width: 0;
+    }
+    [hidden] {
+      display: none !important;
+    }
+    @media (max-width: 740px) {
+      .two {
+        display: block;
+      }
+      main {
+        padding: 16px 4%;
+      }
+      header a {
+        margin: 0;
+      }
+      nav button {
+        padding: 9px 12px;
+      }
+    }
+  </style>
+  <main>
+    <header>
+      <strong>NCSW &nbsp; / &nbsp; STUDIO</strong
+      ><b class="tag">SIMULATION ONLY</b
+      ><a href="/helix" target="_blank" rel="noopener">HELIX monitor ↗</a>
+    </header>
+    <div id="welcome">
+      <h1>Remote tuning studio</h1>
+      <p>
+        Pair two browsers to test a tune. The customer’s browser runs a virtual
+        processor. No vehicle, USB connection or audio is involved.
+      </p>
+      <div class="two">
+        <article>
+          <h2>Operator</h2>
+          <p>Choose a simulated profile and invite one customer.</p>
+          <label>Processor<select id="model"></select></label
+          ><small id="spec"></small>
+          <label
+            >Shop operator key<input
+              type="password"
+              autocomplete="off"
+              id="key"
+              maxlength="64"
+          /></label>
+          <button id="create">Create session</button>
+        </article>
+        <article>
+          <h2>Customer</h2>
+          <p>
+            Enter the private invitation from your operator. It expires in five
+            minutes.
+          </p>
+          <label
+            >Invitation code<input
+              type="password"
+              autocomplete="off"
+              id="code"
+              maxlength="32"
+          /></label>
+          <label
+            ><input type="checkbox" id="consent" /> I allow simulated tuning in
+            this tab for up to 30 minutes. I can end the session at any
+            time.</label
+          >
+          <button id="join">Join simulation</button>
+        </article>
+      </div>
+    </div>
+    <div id="session" hidden>
+      <div class="row">
+        <strong id="role"></strong><small id="time"></small
+        ><button class="end" id="end">End session</button>
+      </div>
+      <h2 id="device"></h2>
+      <article id="pair">
+        <div id="invite">
+          <h2>Invite a customer</h2>
+          <p>
+            Open this page on the customer’s device or in a second browser tab.
+            Share the invitation code privately.
+          </p>
+          <div class="row">
+            <button id="copy">Copy invitation code</button
+            ><a href="/tuning" target="_blank" rel="noopener"
+              >Open customer tab ↗</a
+            >
+          </div>
+        </div>
+        <p id="prompt"></p>
+        <code id="number"></code
+        ><button id="approve" hidden>Numbers match · Approve</button>
+      </article>
+      <output id="status" aria-live="polite"></output>
+      <div id="desk" hidden>
+        <nav id="channels" aria-label="Select output"></nav>
+        <article>
+          <h2 id="output"></h2>
+          <div id="read"></div>
+          <canvas
+            id="chart"
+            width="1500"
+            height="320"
+            aria-label="Electrical magnitude by frequency"
+          ></canvas
+          ><small
+            >Electrical response · Green shows readback. Orange shows unsent
+            edits. No acoustic measurement.</small
+          >
+        </article>
+        <article id="editor">
+          <fieldset id="fields">
+            <div class="row">
+              <label>Gain (dB)<input id="gain" type="number" step=".1" /></label
+              ><label
+                >Delay (ms)<input id="delay" type="number" step=".01" /></label
+              ><label
+                ><input id="invert" type="checkbox" /> Invert polarity</label
+              ><label><input id="mute" type="checkbox" /> Mute</label>
+            </div>
+            <div class="two" id="filters"></div>
+            <h3>Parametric EQ</h3>
+            <div id="bands"></div>
+            <button id="add" class="alt">Add EQ band</button>
+            <p id="diff"></p>
+            <div class="row">
+              <button id="send" class="primary">Send to simulator</button
+              ><button id="discard" class="alt">Discard edits</button
+              ><button id="restore" class="alt">Stage original output</button>
+            </div>
+          </fieldset>
+        </article>
+        <article>
+          <div class="row">
+            <h2>Session history</h2>
+            <button id="save" class="alt">Save confirmed project</button>
+          </div>
+          <ol id="log"></ol>
+        </article>
+      </div>
+    </div>
+    <output id="error" role="alert"></output>
+    <small
+      >Simulator limits are provisional. Keep both tabs open. Closing or
+      refreshing loses access in that tab. Save a confirmed project before
+      ending.</small
+    >
+  </main>
+  <script src="/tuning-core.js"></script>
+  <script src="/processor.js"></script>
+  <script src="/tuning.js"></script>
+</html>
