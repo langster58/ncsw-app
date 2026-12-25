@@ -122,6 +122,14 @@ module.exports = async (req, res) => {
         ),
         ...rows.map((p) => p.path),
       ];
+      // A temporary modeler outage must not remove existing URLs from the sitemap.
+      const boxes = require("../lib/enclosure-pages");
+      try {
+        const simulations = await boxes.load();
+        if (simulations.length) paths.push(boxes.base, ...simulations.map(p => p.path));
+      } catch {
+        console.warn("Enclosure simulations unavailable for sitemap");
+      }
       const { path } = require("../lib/catalog");
       for (const row of await examples())
         for (const key of row.catalog_targets) {

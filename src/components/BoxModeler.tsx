@@ -18,6 +18,7 @@
 // nothing here is hardcoded; a T/S correction in Directus re-models on the
 // next page load.
 
+import { hasRequestedDriver, startingBox, type Preset } from '@/lib/enclosure-preset'
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Platform, Text, View } from 'react-native'
 import {
@@ -145,9 +146,9 @@ function toDriverTS(r: CatalogRow): DriverTS | null {
   }
 }
 
-export function BoxModeler() {
+export function BoxModeler({ preset }: { preset?: Preset }) {
   if (Platform.OS !== 'web') return <NativePlaceholder />
-  return <WebModeler />
+  return <WebModeler key={JSON.stringify(preset)} preset={preset} />
 }
 
 function NativePlaceholder() {
@@ -261,11 +262,11 @@ function defaultInputsFor(row: CatalogRow): ModelInputs {
   }
 }
 
-function WebModeler() {
+function WebModeler({ preset }: { preset?: Preset }) {
   const [rows, setRows] = useState<CatalogRow[]>([])
   const [loadError, setLoadError] = useState<string | null>(null)
-  const [slug, setSlug] = useState(DEFAULT_SLUG)
-  const [mode, setMode] = useState<Mode>('ported')
+  const [slug, setSlug] = useState(preset?.driver ?? DEFAULT_SLUG)
+  const [mode, setMode] = useState<Mode>(preset?.mode ?? 'ported')
   const [inputs, setInputs] = useState<ModelInputs | null>(null)
   const [modalOpen, setModalOpen] = useState(false)
   const [custom, setCustom] = useState(false)
@@ -279,6 +280,7 @@ function WebModeler() {
     chartCanvases.current[id] = c
   }, [])
 
+  const initialDriver = preset?.driver
   useEffect(() => {
     let cancelled = false
     getItems<CatalogRow>('subwoofers', {
@@ -288,7 +290,12 @@ function WebModeler() {
     })
       .then((data) => {
         if (cancelled) return
-        setRows(data.filter((r) => toDriverTS(r) !== null))
+        const available = data.filter((r) => toDriverTS(r) !== null)
+        if (!hasRequestedDriver(available, initialDriver)) {
+          setLoadError('The selected driver is no longer available for modeling.')
+          return
+        }
+        setRows(available)
       })
       .catch((e) => {
         if (!cancelled) setLoadError(e instanceof Error ? e.message : String(e))
@@ -296,7 +303,7 @@ function WebModeler() {
     return () => {
       cancelled = true
     }
-  }, [])
+  }, [initialDriver])
 
   const row = useMemo(() => rows.find((r) => r.slug === slug) ?? rows[0] ?? null, [rows, slug])
 
@@ -321,7 +328,11 @@ function WebModeler() {
   // Seed the input set once the catalog resolves the first driver. Done during
   // render rather than in an effect: the guard makes it run at most once, and it
   // means the first painted frame already has the driver's defaults in it.
-  if (row && !inputs) setInputs(defaultInputsFor(row))
+  if (row && !inputs) {
+    const base = defaultInputsFor(row)
+    const ports = preset?.mode === 'ported' ? designPortCount(tsOf(base), preset.tuning, preset.count) : base.portCount
+    setInputs(preset ? { ...base, ...startingBox(preset, base, ports) } : base)
+  }
 
   // Driver switches re-seed the box defaults, scaled to the current driver
   // count so the per-driver alignment carries over.

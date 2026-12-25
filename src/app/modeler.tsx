@@ -1,5 +1,7 @@
 import React from 'react'
 import { Platform, ScrollView, View } from 'react-native'
+import { useLocalSearchParams } from 'expo-router'
+import { parsePreset } from '@/lib/enclosure-preset'
 import Head from 'expo-router/head'
 import { Container, Eyebrow, Heading, Lead, colors, fluid, useFluidPx } from '@/ui'
 import { SiteNav } from '@/components/SiteNav'
@@ -17,14 +19,30 @@ const outerStyle: any = IS_WEB
   : { flex: 1, flexDirection: 'column' }
 
 export default function ModelerScreen() {
+  const params = useLocalSearchParams()
+  const preset = parsePreset(params)
   const heroTop = useFluidPx(fluid(80, 52))
   const sectionTop = useFluidPx(fluid(44, 34))
   const introGap = useFluidPx(fluid(28, 22))
   const bottomPad = useFluidPx(fluid(96, 56))
 
+  if (params.driver !== undefined && !preset) {
+    return <Container><Lead>This simulation link is incomplete. Open the enclosure modeler to select a driver.</Lead></Container>
+  }
+  if (preset && params.embed === '1') {
+    return (
+      <View style={outerStyle}>
+        <Head><meta name="robots" content="noindex" /></Head>
+        <ScrollView style={{ flex: 1, backgroundColor: colors.white }}>
+          <Container><BoxModeler preset={preset} /></Container>
+        </ScrollView>
+      </View>
+    )
+  }
   return (
     <>
       <Head>
+        {preset ? <meta name="robots" content="noindex" /> : null}
         <title>Enclosure Modeler — North Coast Soundworks</title>
         <meta
           name="description"
@@ -72,7 +90,7 @@ export default function ModelerScreen() {
                   numbers that decide a build — computed live from each driver’s measured Thiele/Small parameters.
                 </Lead>
               </View>
-              <BoxModeler />
+              <BoxModeler preset={preset ?? undefined} />
             </Container>
           </View>
 

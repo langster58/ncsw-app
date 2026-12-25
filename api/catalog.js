@@ -5,7 +5,6 @@ const {
   path,
   links,
   valid,
-  visible,
 } = require("../lib/catalog");
 const { query, approvedRows, project } = require("../lib/installations");
 const site = "https://northcoastsoundworks.com";
@@ -73,6 +72,35 @@ function render(res, url, title, description, body, index = true) {
       `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${full}</title><link rel="canonical" href="${site + url}"><meta name="description" content="${esc(description)}"><link rel="stylesheet" href="/studio-info.css"><link rel="stylesheet" href="/installations.css"><link rel="stylesheet" href="/catalog.css"><script src="/search-entry.js"></script><script type="module" src="/kit.mjs"></script></head><body><main><header><a href="/"><img src="/brand/NCSW-wordmark.svg" alt="North Coast Soundworks"></a><a href="/catalog">System and component catalog</a></header>${body}<footer><a href="/#find">Find your car</a><a href="/installations">Workshop installations</a><a href="/enquire">Ask about your vehicle</a></footer></main></body></html>`,
     );
 }
+const enclosures = require("../lib/enclosure-pages");
+async function enclosurePage(res, item, missing) {
+  const pages = await enclosures.load(item);
+  if (item === undefined) {
+    return render(res, enclosures.base, "Subwoofer enclosure simulations",
+      "Find a driver and explore its sealed and ported enclosure simulations.",
+      '<h1>Subwoofer enclosure simulations</h1><p>Find a driver, then choose a box to explore its frequency response and cone travel.</p>' +
+      filterBox + grid(pages.map(p => link(p.path, p.title))), pages.length > 0);
+  }
+  const p = pages.find(page => page.id === item);
+  if (!p) return missing();
+  const r = p.row;
+  const volume = p.total + " ft³ net" + (p.tuning ? " tuned to " + p.tuning + " Hz" : "");
+  const intro = "Model " + (p.count === 1 ? "one driver" : "two identical drivers") +
+    " in " + volume + " at " + p.watts + " W total. Compare response and excursion as you change the box.";
+  const peers = pages.filter(page => page.id !== item);
+  const facts = [["Net volume", volume], ["Input per driver", Number(r.rms_watts) + " W"],
+    ["Fs", Number(r.fs_hz) + " Hz"], ["Qts", Number(r.qts)], ["Vas", Number(r.vas_l) + " L"],
+    ["Modeled Xmax", p.travel + " mm"]];
+  return render(res, p.path, p.title, intro,
+    link(enclosures.base, "All enclosure simulations") +
+    '<h1>' + esc(p.title) + '</h1><p>' + esc(intro) + '</p>' +
+    '<p>' + link(p.url, "Open full modeler") + '</p>' +
+    '<iframe title="' + esc(p.title) + '" src="' + esc(p.url + "&embed=1") +
+    '" style="width:100%;height:82vh;min-height:540px;border:0;display:block"></iframe>' +
+    '<h2>Starting values</h2><dl>' + facts.map(([k,v]) => '<div><dt>' + k + '</dt><dd>' + esc(v) + '</dd></div>').join("") +
+    '</dl><p>Airspace excludes the driver, bracing and any ports. The model assumes half-space at one meter with no cabin gain. Check excursion before choosing amplifier power. This simulation does not establish physical fit.</p>' +
+    '<h2>Compare this driver</h2>' + grid(peers.map(page => link(page.path, page.title))));
+}
 const { read, context } = require("../lib/catalog-context");
 module.exports = async (req, res) => {
   res.setHeader("Cache-Control", "private, no-store");
@@ -81,6 +109,7 @@ module.exports = async (req, res) => {
   const { group, item } = req.query;
   const missing = () => res.status(404).end("Catalog item unavailable");
   try {
+    if (group === "enclosures") return await enclosurePage(res, item, missing);
     if (group === undefined && item === undefined) {
       const rows = await read("systems");
       const desc =
@@ -91,9 +120,9 @@ module.exports = async (req, res) => {
         "System and component catalog",
         desc,
         `<h1>Build your system</h1><p>${desc}</p><h2>System families</h2>${grid(rows.map((r) => link(path(key("systems", r)), label("systems", r))))}<h2>Explore the catalog</h2>${grid(
-          Object.keys(groups)
+          [link(enclosures.base, "Subwoofer enclosure simulations"), ...Object.keys(groups)
             .filter((c) => c !== "systems")
-            .map(groupLink),
+            .map(groupLink)],
         )}`,
       );
     }
