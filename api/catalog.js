@@ -109,7 +109,7 @@ module.exports = async (req, res) => {
   const { group, item } = req.query;
   const missing = () => res.status(404).end("Catalog item unavailable");
   try {
-    if (group === "enclosures") return await enclosurePage(res, item, missing);
+    if (group === "box-models") return await enclosurePage(res, item, missing);
     if (group === undefined && item === undefined) {
       const rows = await read("systems");
       const desc =
